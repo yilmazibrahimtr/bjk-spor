@@ -317,6 +317,68 @@ async function runStatsProbe({ req, games, log, gameIdOverride }) {
   return probe;
 }
 
+export function parseAllowedYears(errMsg) {
+  const m = /from\s+(\d{4})\s+to\s+(\d{4})/i.exec(String(errMsg || ''));
+  return m ? { from: Number(m[1]), to: Number(m[2]) } : null;
+}
+
+export function pickAllowedSeason(league, years, seasons = []) {
+  const list = (league?.seasons && league.seasons.length ? league.seasons : seasons).map(String);
+  const ok = list.filter(s => {
+    const nums = s.match(/\d{4}/g) || [];
+    return nums.some(n => { const y = Number(n); return y >= years.from && y <= years.to; });
+  });
+  const lastYear = s => Number((String(s).match(/\d{4}/g) || [0]).pop());
+  ok.sort((a, b) => lastYear(b) - lastYear(a));
+  return ok[0] || String(years.to);
+}
+
+// Ücretsiz plan sezon kısıtı verdiğinde izinli en yeni sezonda 1 maçlık istatistik sondası (3 istek).
+async function runFreePlanProbe({ req, league, years, seasons, log }) {
+  const probeSeason = pickAllowedSeason(league, years, seasons);
+  const out = { allowedYears: years, leagueId: league?.id ?? null, leagueName: league?.name ?? null, probeSeason };
+  try {
+    const gj = await req('/games', { league: league.id, season: probeSeason, timezone: 'Europe/Istanbul' });
+    out.games = (gj.response || []).length;
+    const finished = (gj.response || []).filter(g => FINISHED_STATUSES.has(String(g?.status?.short || '').toUpperCase()) && g?.id != null);
+    out.finishedGames = finished.length;
+    if (!finished.length) { out.note = 'izinli sezonda oynanmış maç bulunamadı'; return out; }
+    const g = finished[finished.length - 1];
+    out.gameId = g.id;
+    out.date = g.date || null;
+    out.match = `${g.teams?.home?.name ?? '?'} ${g.scores?.home?.total ?? '?'}-${g.scores?.away?.total ?? '?'} ${g.teams?.away?.name ?? '?'}`;
+    try { out.players = summarizePlayerStats((await req('/games/statistics/players', { id: g.id })).response, g); }
+    catch (e) { out.players = { ok: false, error: String(e?.message || e) }; }
+    try { out.teams = summarizeTeamStats((await req('/games/statistics/teams', { id: g.id })).response, g); }
+    catch (e) { out.teams = { ok: false, error: String(e?.message || e) }; }
+  } catch (e) {
+    out.error = String(e?.message || e);
+  }
+  log('BSL API-Sports ücretsiz plan sondası: ' + JSON.stringify(out));
+  return out;
+}
+
+// Hata durumunda YALNIZCA bsl.sync metadata'sı güncellenir (veri dizilerine dokunulmaz).
+export function applyErrorMeta(payload, info = {}) {
+  const out = JSON.parse(JSON.stringify(payload));
+  const bsl = out.bsl || (out.bsl = {});
+  const prev = bsl.sync && typeof bsl.sync === 'object' ? bsl.sync : {};
+  bsl.sync = {
+    ...prev,
+    source: prev.source || 'api-sports',
+    checked: info.checked || new Date().toISOString(),
+    lastStatus: 'error-kept-previous',
+    lastError: String(info.error || '').slice(0, 300),
+    ...(info.leagueId ? { leagueId: info.leagueId } : {}),
+    ...(info.leagueName ? { leagueName: info.leagueName } : {}),
+    ...(info.season ? { season: info.season } : {}),
+    ...(info.freePlanProbe ? { freePlanProbe: info.freePlanProbe } : {}),
+    ...(info.probe ? { probe: info.probe } : {}),
+    ...(Array.isArray(info.requestLog) ? { requestLog: info.requestLog.slice(-12) } : {}),
+  };
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Güvenli birleştirme (el bloğu, kulüpler, kadro, Excel kaynağı korunur)
 // ---------------------------------------------------------------------------
@@ -354,6 +416,8 @@ export function mergeBsl(payload, { upcoming, standings, finishedGames, league, 
     upcomingCount: Array.isArray(bsl.upcoming) ? bsl.upcoming.length : 0,
     finishedGames: appliedStandings ? gamesNum : (prevSync.finishedGames ?? null),
     standingsUpdated: appliedStandings,
+    lastStatus: 'updated',
+    lastError: null,
   };
   if (probe && typeof probe === 'object') bsl.sync.probe = probe;
 
@@ -390,7 +454,7 @@ export async function syncBsl(opts = {}) {
   const summary = {
     ok: false, skipped: false, dryRun, wrote: false, changed: false, requests: 0,
     leagueId: null, leagueName: null, season: null, games: 0, finishedGames: 0,
-    upcoming: 0, standingsApplied: false, warnings: [], error: null,
+    upcoming: 0, standingsApplied: false, warnings: [], error: null, requestLog: [],
   };
 
   if (!apiKey) {
@@ -409,11 +473,22 @@ export async function syncBsl(opts = {}) {
     return summary;
   }
 
-  const req = async (p, params) => { summary.requests++; return apiGet({ baseUrl, apiKey, path: p, params, fetchImpl }); };
+  const req = async (p, params) => {
+    summary.requests++;
+    try {
+      const j = await apiGet({ baseUrl, apiKey, path: p, params, fetchImpl });
+      summary.requestLog.push({ path: p, params: compactParams(params), ok: true, results: (j.response || []).length });
+      return j;
+    } catch (e) {
+      summary.requestLog.push({ path: p, params: compactParams(params), ok: false, error: String(e?.message || e).slice(0, 200) });
+      throw e;
+    }
+  };
 
+  let league = null;
+  let season = null;
   try {
     // 1) Lig kimliği (BSL_LEAGUE_ID verilmişse atlanır)
-    let league;
     if (leagueIdEnv) {
       league = { id: Number(leagueIdEnv), name: 'BSL', seasons: [...seasons] };
     } else {
@@ -425,8 +500,10 @@ export async function syncBsl(opts = {}) {
       }
       if (!cands.length) throw new Error('Türkiye BSL ligi API-Sports listesinde bulunamadı');
       league = cands[0];
+      summary.leagues = cands.slice(0, 4).map(c => ({ id: c.id, name: c.name, seasons: c.seasons.slice(-6) }));
+      log('BSL API-Sports ligleri: ' + JSON.stringify(summary.leagues));
     }
-    let season = pickSeason(league, seasons);
+    season = pickSeason(league, seasons);
     summary.leagueId = league.id; summary.leagueName = league.name; summary.season = season;
 
     // 2) Fikstür (oynanan + yaklaşan)
@@ -483,11 +560,42 @@ export async function syncBsl(opts = {}) {
     log(`BSL API-Sports: güncellendi — ${standings.length} takım, ${finishedGames} oynanan maç, ${upcoming.length} yaklaşan maç (${summary.requests} istek).`);
     return summary;
   } catch (e) {
-    summary.ok = false; summary.error = String(e?.message || e);
+    const msg = String(e?.message || e);
+    summary.ok = false; summary.error = msg;
     summary.wrote = false;
-    log('BSL API-Sports UYARI: ' + summary.error + ' — mevcut veri korundu.');
+    log('BSL API-Sports UYARI: ' + msg + ' — mevcut veri korundu.');
+    log('BSL API-Sports istek günlüğü: ' + JSON.stringify(summary.requestLog));
+    // Ücretsiz plan sezon kısıtı ("Free plans do not have access to this season, try from 2022 to 2024")
+    const years = parseAllowedYears(msg);
+    if (years && league && !summary.freePlanProbe) {
+      summary.freePlanProbe = await runFreePlanProbe({ req, league, years, seasons, log });
+      log('BSL API-Sports istek günlüğü (sonda dahil): ' + JSON.stringify(summary.requestLog));
+    }
+    // Yalnızca bsl.sync metadata'sını güncelle; veri dizileri (upcoming/standings/players/...) aynen kalır.
+    if (!dryRun && payload && payload.bsl && typeof payload.bsl === 'object') {
+      try {
+        const meta = applyErrorMeta(payload, {
+          checked: now().toISOString(), error: msg,
+          leagueId: summary.leagueId, leagueName: summary.leagueName, season: summary.season,
+          freePlanProbe: summary.freePlanProbe || undefined, probe: summary.probe || undefined,
+          requestLog: summary.requestLog,
+        });
+        if (stableStringify(meta) !== stableStringify(payload)) {
+          writeJsonAtomic(ligPath, meta);
+          summary.wrote = true; summary.metaOnly = true;
+        }
+      } catch (we) {
+        log('BSL API-Sports: hata metadata yazılamadı: ' + we.message);
+      }
+    }
     return summary;
   }
+}
+
+function compactParams(params = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(params || {})) { if (v !== undefined && v !== null && v !== '') out[k] = String(v).slice(0, 40); }
+  return out;
 }
 
 async function main() {

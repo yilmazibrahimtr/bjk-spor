@@ -125,8 +125,11 @@ function startServer(mode = 'ok') {
       if (mode === 'no-league') { send(200, envelope([])); return; }
       const country = u.searchParams.get('country');
       const search = (u.searchParams.get('search') || '').toLowerCase();
+      const seasonsAll = mode === 'free-plan-limit'
+        ? [{ season: '2023-2024' }, { season: '2024-2025' }]
+        : [{ season: '2025-2026' }, { season: '2026-2027' }, { season: '2026' }];
       const list = [
-        { id: 999, name: 'Basketball Super League', type: 'League', logo: null, country: { id: 1, name: 'Turkey', code: 'TR', flag: null }, seasons: [{ season: '2025-2026' }, { season: '2026-2027' }, { season: '2026' }] },
+        { id: 999, name: 'Basketball Super League', type: 'League', logo: null, country: { id: 1, name: 'Turkey', code: 'TR', flag: null }, seasons: seasonsAll },
         { id: 998, name: 'BSL Cup', type: 'Cup', logo: null, country: { id: 1, name: 'Turkey', code: 'TR', flag: null }, seasons: [{ season: '2026-2027' }] },
         { id: 12, name: 'NBA', type: 'League', logo: null, country: { id: 5, name: 'USA', code: 'US', flag: null }, seasons: [{ season: '2026-2027' }] },
       ];
@@ -137,6 +140,10 @@ function startServer(mode = 'ok') {
       if (mode === 'error-envelope') { send(200, { get: 'games', parameters: {}, errors: { access: 'You have reached the request limit for the day' }, results: 0, paging: { current: 1, total: 1 }, response: [] }); return; }
       if (mode === 'http500') { send(500, { message: 'sunucu hatası' }); return; }
       const season = u.searchParams.get('season');
+      if (mode === 'free-plan-limit') {
+        if (season === '2024-2025') { send(200, envelope(makeGames())); return; }
+        send(200, { get: 'games', parameters: {}, errors: { plan: 'Free plans do not have access to this season, try from 2022 to 2024.' }, results: 0, paging: { current: 1, total: 1 }, response: [] }); return;
+      }
       if (season !== '2026-2027') { send(200, envelope([])); return; }
       send(200, envelope(makeGames())); return;
     }
@@ -176,6 +183,16 @@ function tmpSetup() {
 }
 
 const silent = () => {};
+
+// Hata durumunda değişmemesi gereken veri alanları (yalnızca bsl.sync metadata'sı güncellenir)
+function assertDataUnchanged(before, after) {
+  assert.deepEqual(after.el, before.el);
+  const b = { ...before.bsl }; delete b.sync;
+  const a = { ...after.bsl }; delete a.sync;
+  assert.deepEqual(a, b);
+  assert.equal(after.bsl.sync.lastStatus, 'error-kept-previous');
+  assert.ok(after.bsl.sync.lastError && after.bsl.sync.lastError.length > 3);
+}
 
 test('birim: canonicalTeam ve normKey', () => {
   const known = CANON_TEAMS;
@@ -301,6 +318,8 @@ test('tam senkronizasyon: upcoming + puan durumu güvenle birleşir', async () =
     assert.equal(bsl.sync.upcomingCount, 3);
     assert.equal(bsl.sync.finishedGames, 9);
     assert.equal(bsl.sync.standingsUpdated, true);
+    assert.equal(bsl.sync.lastStatus, 'updated');
+    assert.equal(bsl.sync.lastError, null);
     assert.equal(bsl.sync.probe.players.ok, true);
     assert.equal(bsl.sync.probe.gameId, res.probe.gameId);
 
@@ -337,43 +356,84 @@ test('dry-run: dosyaya yazılmaz', async () => {
   }
 });
 
-test('API hata zarfı (errors dolu) → mevcut veri korunur', async () => {
+test('API hata zarfı (errors dolu) → veri korunur, yalnızca sync metadata güncellenir', async () => {
   const t = tmpSetup();
   const srv = await startServer('error-envelope');
   try {
     const res = await syncBsl({ outDir: t.outDir, apiKey: 'test-key', baseUrl: srv.baseUrl, log: silent });
     assert.equal(res.ok, false);
     assert.match(res.error, /request limit/i);
-    assert.equal(res.wrote, false);
-    assert.equal(fs.readFileSync(t.ligPath, 'utf8'), t.origRaw);
+    assert.equal(res.metaOnly, true);
+    const after = JSON.parse(fs.readFileSync(t.ligPath, 'utf8'));
+    assertDataUnchanged(t.orig, after);
+    assert.match(after.bsl.sync.lastError, /request limit/i);
   } finally {
     await srv.close();
     fs.rmSync(t.dir, { recursive: true, force: true });
   }
 });
 
-test('HTTP 500 → mevcut veri korunur', async () => {
+test('HTTP 500 → veri korunur', async () => {
   const t = tmpSetup();
   const srv = await startServer('http500');
   try {
     const res = await syncBsl({ outDir: t.outDir, apiKey: 'test-key', baseUrl: srv.baseUrl, log: silent });
     assert.equal(res.ok, false);
     assert.match(res.error, /HTTP 500/);
-    assert.equal(fs.readFileSync(t.ligPath, 'utf8'), t.origRaw);
+    const after = JSON.parse(fs.readFileSync(t.ligPath, 'utf8'));
+    assertDataUnchanged(t.orig, after);
   } finally {
     await srv.close();
     fs.rmSync(t.dir, { recursive: true, force: true });
   }
 });
 
-test('lig bulunamazsa → mevcut veri korunur', async () => {
+test('lig bulunamazsa → veri korunur', async () => {
   const t = tmpSetup();
   const srv = await startServer('no-league');
   try {
     const res = await syncBsl({ outDir: t.outDir, apiKey: 'test-key', baseUrl: srv.baseUrl, log: silent });
     assert.equal(res.ok, false);
     assert.match(res.error, /bulunamadı/);
-    assert.equal(fs.readFileSync(t.ligPath, 'utf8'), t.origRaw);
+    const after = JSON.parse(fs.readFileSync(t.ligPath, 'utf8'));
+    assertDataUnchanged(t.orig, after);
+  } finally {
+    await srv.close();
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test('ücretsiz plan sezon kısıtı → izinli sezonda 1 maçlık istatistik sondası + veri korunur', async () => {
+  const t = tmpSetup();
+  const srv = await startServer('free-plan-limit');
+  try {
+    const res = await syncBsl({ outDir: t.outDir, apiKey: 'test-key', baseUrl: srv.baseUrl, log: silent });
+    assert.equal(res.ok, false);
+    assert.match(res.error, /Free plans do not have access to this season/);
+    assert.equal(res.requests, 5); // /leagues + /games(2026-2027 hata) + /games(2024-2025) + players + teams
+    assert.deepEqual(srv.requests.map(r => r.path), ['/leagues', '/games', '/games', '/games/statistics/players', '/games/statistics/teams']);
+    assert.equal(srv.requests[1].params.season, '2026-2027');
+    assert.equal(srv.requests[2].params.season, '2024-2025');
+    const fp = res.freePlanProbe;
+    assert.deepEqual(fp.allowedYears, { from: 2022, to: 2024 });
+    assert.equal(fp.probeSeason, '2024-2025');
+    assert.ok(fp.finishedGames >= 1);
+    assert.equal(fp.players.ok, true);
+    assert.equal(fp.players.fields.field_goals, true);
+    assert.equal(fp.players.fields.threepoint_goals, true);
+    assert.equal(fp.players.fields.freethrows_goals, true);
+    assert.equal(fp.players.fields.turnovers, true);
+    assert.equal(fp.players.fields.offensive_fouls, undefined);
+    assert.equal(fp.teams.ok, true);
+    assert.equal(fp.teams.rows, 1);
+    // dosyada veri değişmez; sync metadata'da hata + sonda kaydı olur
+    const after = JSON.parse(fs.readFileSync(t.ligPath, 'utf8'));
+    assertDataUnchanged(t.orig, after);
+    assert.equal(after.bsl.sync.freePlanProbe.probeSeason, '2024-2025');
+    assert.equal(after.bsl.sync.freePlanProbe.players.fields.field_goals, true);
+    assert.equal(after.bsl.sync.requestLog.length, 5);
+    assert.equal(after.bsl.sync.requestLog[1].ok, false);
+    assert.equal(after.bsl.sync.requestLog[2].ok, true);
   } finally {
     await srv.close();
     fs.rmSync(t.dir, { recursive: true, force: true });

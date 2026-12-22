@@ -1841,15 +1841,20 @@
     if (!s || !s.source) return '';
     const src = s.source === 'api-sports' ? 'API-Sports' : (s.source === 'tbf-local' ? 'TBF yerel' : String(s.source));
     const when = s.checked ? ` · ${dayTimeLabel(s.checked)}` : '';
+    if (s.lastStatus === 'error-kept-previous') return `<span class="bsl-badge warn">${esc(src)} · önceki veri korundu${when}</span>`;
     return `<span class="bsl-badge ok">${esc(src)} · güncel${when}</span>`;
   }
   function bslUpcomingCard(L, map) {
     const up = Array.isArray(L && L.upcoming) ? L.upcoming.filter(u => u && u.home && u.away) : [];
-    if (!up.length) return '';
+    const s = L && L.sync;
+    const failed = s && s.lastStatus === 'error-kept-previous';
+    if (!up.length && !failed) return '';
     const shown = up.slice(0, 24);
+    const failNote = failed && !up.length
+      ? `<p class="dim small tight">Yaklaşan BSL maçı verisi alınamadı: ${esc(String(s.lastError || 'kaynak hatası').slice(0, 220))}</p>` : '';
     return `<div class="card bsl-card" style="margin-top:16px">
-      <div class="card-head"><h3>Yaklaşan BSL Maçları</h3><span class="sub">${up.length} maç · saatler KST</span>${bslSyncBadge(L)}</div>
-      <div class="fixture-list">${shown.map(u => upcomingFixtureItem(u, map)).join('')}</div>
+      <div class="card-head"><h3>Yaklaşan BSL Maçları</h3><span class="sub">${up.length ? up.length + ' maç · saatler KST' : 'henüz veri yok'}</span>${bslSyncBadge(L)}</div>
+      ${shown.length ? `<div class="fixture-list">${shown.map(u => upcomingFixtureItem(u, map)).join('')}</div>` : failNote}
       ${up.length > shown.length ? `<p class="small dim tight">İlk ${shown.length} maç gösteriliyor · toplam ${up.length}</p>` : ''}
     </div>`;
   }
