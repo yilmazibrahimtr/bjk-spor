@@ -1359,8 +1359,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   overflow: hidden;
 }
 .hm-toolbar {
-  position: sticky;
-  top: var(--mast-h);
+  position: relative;
   z-index: 20;
   background: rgba(23, 25, 29, .95);
   backdrop-filter: blur(12px);
@@ -1387,7 +1386,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   min-width: 190px;
   flex: 1 1 200px;
   max-width: 280px;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: rgba(13, 14, 16, .68);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 6px 12px;
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
+.hm-search::placeholder { color: rgba(222, 214, 198, .45); }
+.hm-search:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(196, 164, 89, .16); }
 .hm-select {
   background: var(--surface-3);
   color: var(--text);
