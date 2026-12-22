@@ -3056,7 +3056,7 @@
     }
 
     if (F && Array.isArray(F.matches) && F.matches.length) {
-      const isHome = m => /ev|iç|home/i.test(String(m.Saha || ''));
+      const isHome = m => norm(m.Saha).startsWith('ic') || /\b(ev|home)\b/.test(norm(m.Saha));
       const sum = arr => {
         const g = arr.filter(m => m.Sonuç === 'G').length;
         const b = arr.filter(m => m.Sonuç === 'B').length;
@@ -3182,7 +3182,7 @@
       const s = p._stats || {};
       const pts = (p.games || []).map(g => +g['Sayı']).filter(v => Number.isFinite(v));
       return [
-        { k: 'Oynanan Maç', l: s.games || 0, fmt: v => int(v) },
+        { k: 'Oynanan Maç', l: s.m || s.games || 0, fmt: v => int(v) },
         { k: 'Sayı Ort.', l: s.avgPts || 0, fmt: v => nf(v, 1) },
         { k: 'Ribaund Ort.', l: s.avgReb || 0, fmt: v => nf(v, 1) },
         { k: 'Asist Ort.', l: s.avgAst || 0, fmt: v => nf(v, 1) },
