@@ -238,6 +238,50 @@ export function validateStandings(rows) {
   return true;
 }
 
+// Bulut yedek kaynağı: Drive sezon dosyasındaki BSL fikstürü (basketbol-2026-27.json → fixtures).
+// API-Sports ücretsiz planı 2026-27 sezonuna erişemediğinde Beşiktaş'ın yaklaşan BSL maçları
+// buradan gösterilir (ek istek yok; zaten depoda olan Excel verisi).
+export function buildUpcomingFromSeasonFixtures(fixtures, knownTeams, nowMs = Date.now()) {
+  const up = [];
+  for (const f of fixtures || []) {
+    if (String(f?.org || '').toUpperCase() !== 'BSL') continue;
+    if (/Oynandı/i.test(String(f.note || ''))) continue;
+    const opp = canonicalTeam(f.opp, knownTeams);
+    if (!opp) continue;
+    const d = f.date || null;
+    if (d) {
+      const t = Date.parse(String(d).length <= 10 ? `${d}T00:00:00+03:00` : d);
+      if (Number.isFinite(t) && t < nowMs - 3 * 3600e3) continue; // tarihi geçmiş
+    }
+    const provisional = /geçici/i.test(String(f.note || ''));
+    const week = String(f.round || '').replace(/^Week\s+(\d+)$/i, '$1. Hafta');
+    up.push({
+      id: null,
+      date: d,
+      week,
+      home: f.home ? 'Beşiktaş' : opp,
+      away: f.home ? opp : 'Beşiktaş',
+      venue: String(f.venue || '').trim(),
+      city: '',
+      status: 'NS',
+      statusText: provisional ? 'Tarih geçici' : 'Oynanmadı',
+      ...(f.tv ? { broadcast: String(f.tv) } : {}),
+      ...(provisional ? { provisional: true } : {}),
+      source: 'drive-excel',
+    });
+  }
+  up.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
+  return up;
+}
+
+export function readSeasonFixtures(outDir) {
+  try {
+    const p = path.join(outDir, 'basketbol-2026-27.json');
+    const j = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return Array.isArray(j?.fixtures) ? j.fixtures : [];
+  } catch { return []; }
+}
+
 // ---------------------------------------------------------------------------
 // İstatistik ucu sondası (1 oynanmış maç): /games/statistics/players + /games/statistics/teams
 // Amaç: API-Sports'un BSL 2026-27 için kutu skoru (2P/3P/FT/REB/AST/STL/BLK/TO/PF) verip
@@ -363,19 +407,22 @@ export function applyErrorMeta(payload, info = {}) {
   const out = JSON.parse(JSON.stringify(payload));
   const bsl = out.bsl || (out.bsl = {});
   const prev = bsl.sync && typeof bsl.sync === 'object' ? bsl.sync : {};
+  if (Array.isArray(info.upcoming)) bsl.upcoming = info.upcoming;
   bsl.sync = {
     ...prev,
     source: prev.source || 'api-sports',
     checked: info.checked || new Date().toISOString(),
-    lastStatus: 'error-kept-previous',
+    lastStatus: info.lastStatus || 'error-kept-previous',
     lastError: String(info.error || '').slice(0, 300),
     ...(info.leagueId ? { leagueId: info.leagueId } : {}),
     ...(info.leagueName ? { leagueName: info.leagueName } : {}),
     ...(info.season ? { season: info.season } : {}),
+    ...(info.upcomingSource ? { upcomingSource: info.upcomingSource } : {}),
     ...(info.freePlanProbe ? { freePlanProbe: info.freePlanProbe } : {}),
     ...(info.probe ? { probe: info.probe } : {}),
     ...(Array.isArray(info.requestLog) ? { requestLog: info.requestLog.slice(-12) } : {}),
   };
+  if (Array.isArray(info.upcoming)) bsl.sync.upcomingCount = info.upcoming.length;
   return out;
 }
 
@@ -418,6 +465,7 @@ export function mergeBsl(payload, { upcoming, standings, finishedGames, league, 
     standingsUpdated: appliedStandings,
     lastStatus: 'updated',
     lastError: null,
+    upcomingSource: 'api-sports',
   };
   if (probe && typeof probe === 'object') bsl.sync.probe = probe;
 
@@ -567,18 +615,44 @@ export async function syncBsl(opts = {}) {
     log('BSL API-Sports istek günlüğü: ' + JSON.stringify(summary.requestLog));
     // Ücretsiz plan sezon kısıtı ("Free plans do not have access to this season, try from 2022 to 2024")
     const years = parseAllowedYears(msg);
+    const cachedFp = payload?.bsl?.sync?.freePlanProbe;
+    let usedCachedProbe = false;
     if (years && league && !summary.freePlanProbe) {
-      summary.freePlanProbe = await runFreePlanProbe({ req, league, years, seasons, log });
-      log('BSL API-Sports istek günlüğü (sonda dahil): ' + JSON.stringify(summary.requestLog));
+      if (cachedFp && probeOpt !== true && !probeGameId) {
+        summary.freePlanProbe = cachedFp; // önceki sondanın sonucu önbellekten (ek istek yok)
+        usedCachedProbe = true;
+        log('BSL API-Sports ücretsiz plan sondası: önbellekten (yeni istek yok).');
+      } else {
+        summary.freePlanProbe = await runFreePlanProbe({ req, league, years, seasons, log });
+        log('BSL API-Sports istek günlüğü (sonda dahil): ' + JSON.stringify(summary.requestLog));
+      }
     }
-    // Yalnızca bsl.sync metadata'sını güncelle; veri dizileri (upcoming/standings/players/...) aynen kalır.
+    // Sezon kısıtı varsa: yaklaşan BSL maçları için Drive sezon fikstürüne geri düş (ek istek yok).
+    // Yalnızca mevcut upcoming boşsa veya zaten drive-excel kaynaklıysa (TBF tam listesinin üzerine yazmaz).
+    let fallbackUpcoming = null;
+    if (years && payload?.bsl) {
+      const prevUp = Array.isArray(payload.bsl.upcoming) ? payload.bsl.upcoming : [];
+      const prevSrc = payload.bsl.sync && payload.bsl.sync.upcomingSource;
+      if (!prevUp.length || prevSrc === 'drive-excel') {
+        const fx = buildUpcomingFromSeasonFixtures(readSeasonFixtures(outDir), knownTeamsFromPayload(payload), now().getTime());
+        if (fx.length) fallbackUpcoming = fx;
+      }
+    }
+    if (fallbackUpcoming) {
+      summary.fallbackUpcoming = fallbackUpcoming.length;
+      log(`BSL API-Sports: yaklaşan ${fallbackUpcoming.length} Beşiktaş BSL maçı Drive sezon fikstüründen (basketbol-2026-27.json) yazılacak.`);
+    }
+    // Yalnızca bsl.sync metadata'sı (+ varsa drive-excel upcoming) güncellenir; diğer veri dizileri aynen kalır.
     if (!dryRun && payload && payload.bsl && typeof payload.bsl === 'object') {
       try {
         const meta = applyErrorMeta(payload, {
           checked: now().toISOString(), error: msg,
           leagueId: summary.leagueId, leagueName: summary.leagueName, season: summary.season,
           freePlanProbe: summary.freePlanProbe || undefined, probe: summary.probe || undefined,
-          requestLog: summary.requestLog,
+          requestLog: usedCachedProbe ? undefined : summary.requestLog,
+          upcoming: fallbackUpcoming || undefined,
+          upcomingSource: fallbackUpcoming ? 'drive-excel' : undefined,
+          lastStatus: fallbackUpcoming ? 'error-fallback' : 'error-kept-previous',
         });
         if (stableStringify(meta) !== stableStringify(payload)) {
           writeJsonAtomic(ligPath, meta);

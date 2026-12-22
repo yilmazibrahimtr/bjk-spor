@@ -1041,6 +1041,7 @@ def merge_payload(payload, upcoming=None, agg=None, meta=None, fixtures_only=Fal
         "competition": meta.get("competition", "bsl"),
         "checked": meta.get("checked") or _now_iso(),
         "tool": TOOL_NAME,
+        "upcomingSource": "tbf-local",
     })
     bsl["sync"] = sync
     return out, changed

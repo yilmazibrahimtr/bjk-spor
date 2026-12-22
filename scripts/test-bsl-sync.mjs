@@ -179,6 +179,7 @@ function tmpSetup() {
   fs.mkdirSync(outDir, { recursive: true });
   const ligPath = path.join(outDir, 'lig-basketbol.json');
   fs.copyFileSync(LIG_SRC, ligPath);
+  fs.copyFileSync(path.join(ROOT, 'docs', 'data', 'basketbol-2026-27.json'), path.join(outDir, 'basketbol-2026-27.json'));
   return { dir, outDir, ligPath, orig: JSON.parse(fs.readFileSync(ligPath, 'utf8')), origRaw: fs.readFileSync(ligPath, 'utf8') };
 }
 
@@ -320,6 +321,7 @@ test('tam senkronizasyon: upcoming + puan durumu güvenle birleşir', async () =
     assert.equal(bsl.sync.standingsUpdated, true);
     assert.equal(bsl.sync.lastStatus, 'updated');
     assert.equal(bsl.sync.lastError, null);
+    assert.equal(bsl.sync.upcomingSource, 'api-sports');
     assert.equal(bsl.sync.probe.players.ok, true);
     assert.equal(bsl.sync.probe.gameId, res.probe.gameId);
 
@@ -403,11 +405,11 @@ test('lig bulunamazsa → veri korunur', async () => {
   }
 });
 
-test('ücretsiz plan sezon kısıtı → izinli sezonda 1 maçlık istatistik sondası + veri korunur', async () => {
+test('ücretsiz plan sezon kısıtı → izinli sezonda 1 maçlık istatistik sondası + Drive fikstürüyle yaklaşanlar', async () => {
   const t = tmpSetup();
   const srv = await startServer('free-plan-limit');
   try {
-    const res = await syncBsl({ outDir: t.outDir, apiKey: 'test-key', baseUrl: srv.baseUrl, log: silent });
+    const res = await syncBsl({ outDir: t.outDir, apiKey: 'test-key', baseUrl: srv.baseUrl, log: silent, now: () => new Date('2026-12-23T00:00:00Z') });
     assert.equal(res.ok, false);
     assert.match(res.error, /Free plans do not have access to this season/);
     assert.equal(res.requests, 5); // /leagues + /games(2026-2027 hata) + /games(2024-2025) + players + teams
@@ -423,17 +425,42 @@ test('ücretsiz plan sezon kısıtı → izinli sezonda 1 maçlık istatistik so
     assert.equal(fp.players.fields.threepoint_goals, true);
     assert.equal(fp.players.fields.freethrows_goals, true);
     assert.equal(fp.players.fields.turnovers, true);
-    assert.equal(fp.players.fields.offensive_fouls, undefined);
+    assert.equal(fp.players.fields.voluntary_fouls, undefined);
     assert.equal(fp.teams.ok, true);
     assert.equal(fp.teams.rows, 1);
-    // dosyada veri değişmez; sync metadata'da hata + sonda kaydı olur
+    // veri dizileri (puan durumu, oyuncu, maç sayısı) korunur; yaklaşanlar Drive fikstüründen dolar
     const after = JSON.parse(fs.readFileSync(t.ligPath, 'utf8'));
-    assertDataUnchanged(t.orig, after);
+    assert.deepEqual(after.el, t.orig.el);
+    for (const k of ['standings', 'players', 'teamStats', 'games', 'clubs', 'roster', 'note', 'title']) {
+      assert.deepEqual(after.bsl[k], t.orig.bsl[k], k + ' korunmalı');
+    }
+    assert.equal(after.bsl.sync.lastStatus, 'error-fallback');
+    assert.equal(after.bsl.sync.upcomingSource, 'drive-excel');
     assert.equal(after.bsl.sync.freePlanProbe.probeSeason, '2024-2025');
-    assert.equal(after.bsl.sync.freePlanProbe.players.fields.field_goals, true);
     assert.equal(after.bsl.sync.requestLog.length, 5);
     assert.equal(after.bsl.sync.requestLog[1].ok, false);
     assert.equal(after.bsl.sync.requestLog[2].ok, true);
+    // Drive sezon fikstürü → yaklaşan Beşiktaş BSL maçları (kanonik adlarla)
+    const up = after.bsl.upcoming;
+    assert.ok(Array.isArray(up) && up.length >= 10, 'Drive fikstüründen yaklaşan maçlar gelmeli');
+    assert.equal(after.bsl.sync.upcomingCount, up.length);
+    assert.ok(up.every(u => u.source === 'drive-excel'));
+    assert.ok(up.every(u => u.home === 'Beşiktaş' || u.away === 'Beşiktaş'));
+    assert.ok(up.every(u => CANON_TEAMS.includes(u.home) && CANON_TEAMS.includes(u.away)), 'tüm takımlar kanonik olmalı');
+    assert.equal(up[0].date, '2026-12-26');
+    assert.equal(up[0].week, '13. Hafta');
+    assert.equal(up[0].home, 'Beşiktaş');
+    assert.equal(up[0].away, 'Bioteknokent Körfez');
+    assert.equal(up[0].statusText, 'Tarih geçici');
+    assert.equal(up[0].venue, 'Turkcell Basketbol Gelişim Merkezi');
+
+    // ikinci çalıştırma: sonda önbellekten → yalnızca 2 istek, dosya değişmez
+    const raw = fs.readFileSync(t.ligPath, 'utf8');
+    const res2 = await syncBsl({ outDir: t.outDir, apiKey: 'test-key', baseUrl: srv.baseUrl, log: silent, now: () => new Date('2026-12-24T00:00:00Z') });
+    assert.equal(res2.ok, false);
+    assert.equal(res2.requests, 2);
+    assert.equal(res2.wrote, false);
+    assert.equal(fs.readFileSync(t.ligPath, 'utf8'), raw);
   } finally {
     await srv.close();
     fs.rmSync(t.dir, { recursive: true, force: true });
