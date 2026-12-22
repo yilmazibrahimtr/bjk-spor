@@ -354,4 +354,25 @@ async function euroleague(seasonLabel, log, prev) {
   return out;
 }
 
-module.exports = { espnFootball, euroleague, computeSoccerSplits, computeBasketSplits };
+// Opsiyonel: ESPN tek maç özeti (istatistik, zaman çizelgesi, diziliş) — kibar zaman aşımı + zarif hata dönüşü.
+async function espnMatchSummary(eventId, timeoutMs = 15000) {
+  const cleanId = String(eventId || '').replace(/^e/, '').replace(/[^0-9]/g, '');
+  if (!cleanId) return null;
+  const r = await getJSON(`${ESPN}/all/summary?event=${cleanId}`, timeoutMs);
+  const comp = (r.header && r.header.competitions && r.header.competitions[0]) || {};
+  const stats = ((r.boxscore && r.boxscore.teams) || []).map(t => ({
+    team: (t.team && t.team.displayName) || '',
+    homeAway: t.homeAway || '',
+    stats: (t.statistics || []).map(s => ({ k: s.name || s.label, label: s.label || s.name, v: s.displayValue })),
+  }));
+  const events = (r.keyEvents || []).map(ev => ({
+    min: (ev.clock && ev.clock.displayValue) || '',
+    type: (ev.type && ev.type.text) || '',
+    text: ev.text || ev.shortText || '',
+    team: (ev.team && ev.team.displayName) || '',
+    scoring: !!ev.scoringPlay,
+  }));
+  return { id: 'e' + cleanId, venue: (r.gameInfo && r.gameInfo.venue && r.gameInfo.venue.fullName) || '', attendance: r.gameInfo && r.gameInfo.attendance || null, stats, events, status: (comp.status && comp.status.type && comp.status.type.description) || '' };
+}
+
+module.exports = { espnFootball, euroleague, computeSoccerSplits, computeBasketSplits, espnMatchSummary };
