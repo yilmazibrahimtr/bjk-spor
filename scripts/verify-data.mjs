@@ -194,6 +194,38 @@ for (const p of scanned) {
   }
 }
 
+// ---------- 8. Matris / oyuncu-maç tutarlılık kontrolleri (uyarı odaklı) ----------
+if (futbol && Array.isArray(futbol.matches) && futbol.details && typeof futbol.details === 'object') {
+  const mDates = new Set(futbol.matches.map(m => m.date).filter(Boolean));
+  const dKeys = new Set(Object.keys(futbol.details));
+  const missingDetails = [...mDates].filter(d => !dKeys.has(d));
+  if (missingDetails.length) warn(`futbol matris: ${missingDetails.length} maçta details kaydı eksik (${missingDetails.slice(0, 3).join(', ')})`);
+  let badRatings = 0;
+  for (const d of Object.values(futbol.details)) {
+    for (const p of (d && Array.isArray(d.players) ? d.players : [])) {
+      const rv = p && p.s ? p.s['Maç puanı (kaynağa göre)'] : null;
+      if (rv != null && rv !== '' && (!Number.isFinite(+rv) || +rv < 0 || +rv > 10)) badRatings++;
+    }
+  }
+  if (badRatings) warn(`futbol matris: ${badRatings} anormal oyuncu puanı (0–10 aralığı dışı)`);
+  else info.push(`futbol matris: ${dKeys.size}/${mDates.size} maç detayı eşleşti`);
+}
+if (basketbol && Array.isArray(basketbol.matches) && Array.isArray(basketbol.players)) {
+  const mNos = new Set(basketbol.matches.map(m => +m.no));
+  let orphanGames = 0;
+  let badPir = 0;
+  for (const p of basketbol.players) {
+    for (const g of (Array.isArray(p.games) ? p.games : [])) {
+      if (!mNos.has(+g['S.N.'])) orphanGames++;
+      const pir = g['PIR'];
+      if (pir != null && pir !== '' && String(pir).toUpperCase() !== 'DNP' && (!Number.isFinite(+pir) || +pir < -30 || +pir > 80)) badPir++;
+    }
+  }
+  if (orphanGames) warn(`basketbol matris: ${orphanGames} oyuncu maç kaydı matches listesiyle eşleşmiyor`);
+  if (badPir) warn(`basketbol matris: ${badPir} anormal PIR değeri`);
+  if (!orphanGames && !badPir) info.push(`basketbol matris: ${basketbol.players.length} oyuncu × ${mNos.size} maç tutarlı`);
+}
+
 // ---------- Sonuç ----------
 if (info.length) console.log('bjk-spor veri özeti: ' + info.join(' · '));
 for (const w of warnings) console.log('UYARI: ' + w);
