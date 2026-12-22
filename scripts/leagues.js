@@ -3,6 +3,7 @@
    Basketbol dosyası: "Oyuncu Maç Verisi" (her oyuncunun her maçı) + "Takım İstatistikleri" + "Puan Durumu". */
 'use strict';
 const X = require('./excel.js');
+const PN = require('../docs/player-names.js');
 
 const S = v => (v == null ? '' : String(v)).replace(/\s+/g, ' ').trim();
 const N = v => (typeof v === 'number' && isFinite(v) ? v : null);
@@ -116,6 +117,8 @@ async function basketball(wb) {
   const ph = PD ? findHeader(PD, ['Sıra', 'Takım', 'Maç']) : -1;
   out.standings = [];
   if (ph >= 0) { const h = Array.from(PD[ph], S); for (let r = ph + 1; r < PD.length; r++) { const row = PD[r]; if (!row || row[0] == null) continue; const o = {}; h.forEach((k, i) => { if (k && k !== 'Logo') o[k] = row[i]; }); out.standings.push(o); } }
+  // Oyuncu adları: herkes "Adı Soyadı" biçiminde; sıra/yazım farkıyla oluşan kopya satırlar birleştirilir.
+  out.players = PN.normalizeLeaguePlayers(out.players);
   return out;
 }
 

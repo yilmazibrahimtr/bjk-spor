@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const JSZip = require('jszip');
 const X = require('./excel.js');
 const { widgetResults } = require('./widget-sonuclari.js');
+const PN = require('../docs/player-names.js');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'docs', 'data');
@@ -270,6 +271,8 @@ function addFootballDetails(data) {
         recordSource(src, 'kept-previous', { matches: known.matches.length, players: (known.players || []).length, updated: known.updated, note: 'Excel okunamadı; önceki veri korunuyor' });
         continue;
       }
+      // Basketbol kadrolarındaki oyuncu adları her zaman "Adı Soyadı" (ör. Devon DOTSON → Devon Dotson)
+      if (d.sport === 'basketbol' && Array.isArray(d.players)) d.players = PN.formatNames(d.players);
       await storeImages(d);
       d.updated = modified || new Date().toISOString();
       d.hash = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12);
@@ -321,12 +324,15 @@ function addFootballDetails(data) {
     if (API_KEY && process.env.USE_API_SPORTS === '1') a = await fetchApi(sport, current[sport].season, meta);
     else a = sport === 'futbol' ? await FREE.espnFootball(current[sport].season, log, prev) : await FREE.euroleague(current[sport].season, log);
     a.checked = new Date().toISOString();
+    // Basketbol API oyuncu adları: "HIFI, NADIR" → "Nadir Hifi"
+    if (sport === 'basketbol' && Array.isArray(a.players)) a.players = PN.normalizeApiPlayers(a.players);
     let status = 'updated';
     if (a.error && prev && prev.teamFixtures && prev.teamFixtures.length) { prev.error = a.error; prev.checked = a.checked; a = prev; status = 'error-kept-previous'; }
     // Koruma: canlı API eksik/beklenmedik derecede az fikstür döndürdüyse önceki sağlam veriyi koru
     else if (prev && prev.teamFixtures && prev.teamFixtures.length && (!a.teamFixtures || a.teamFixtures.length < prev.teamFixtures.length * 0.5)) {
       prev.error = `API eksik veri döndürdü (${(a.teamFixtures || []).length} fikstür); önceki veri korunuyor.`; prev.checked = a.checked; a = prev; status = 'error-kept-previous';
     }
+    if (sport === 'basketbol' && Array.isArray(a.players)) a.players = PN.normalizeApiPlayers(a.players);
     preservePlayerPhotos(prev, a, true);
     apiOut[sport] = a;
     const changed = writeIfChanged(`api-${sport}.json`, a);

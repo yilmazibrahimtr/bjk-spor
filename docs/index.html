@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0D0E10">
-<title>BJK Spor · Beşiktaş Futbol & Basketbol</title>
-<meta name="description" content="Beşiktaş futbol ve basketbol günlük veri panosu: fikstür, sonuçlar, puan durumları, kadro ve lig istatistikleri.">
+<title>BJK Spor v2.0 · Beşiktaş Futbol &amp; Basketbol Analitiği</title>
+<meta name="description" content="Beşiktaş futbol ve basketbol günlük veri panosu: canlı geri sayım, kümülatif performans grafikleri, kutu skorları, kadro ekonomisi, lig istatistikleri ve canlı API verileri.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preload" as="font" type="font/woff2" href="fonts/manrope-latin-variable.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/manrope-latin-ext-variable.woff2" crossorigin>
@@ -17,8 +17,8 @@
     <div class="brand">
       <span class="brand-crest" id="brand-crest" aria-hidden="true"><span>BJK</span></span>
       <div class="brand-text">
-        <h1>Beşiktaş <span>Spor Panosu</span></h1>
-        <p>Futbol &amp; Basketbol · günlük otomatik güncelleme</p>
+        <h1>Beşiktaş <span>Spor Panosu</span><small>v2.0</small></h1>
+        <p>Futbol &amp; Basketbol · günlük otomatik güncelleme · TAMGA analitik</p>
       </div>
     </div>
     <div class="sync-pill" id="sync-pill" title="Son veri güncellemesi">
@@ -32,6 +32,7 @@
     <button type="button" class="tab" data-tab="basketbol">Basketbol</button>
     <button type="button" class="tab" data-tab="futbol-ligleri">Futbol Ligleri</button>
     <button type="button" class="tab" data-tab="basketbol-ligleri">Basketbol Ligleri</button>
+    <button type="button" class="tab" data-tab="canli">Canlı &amp; API</button>
   </nav>
 </header>
 
@@ -44,12 +45,15 @@
   </div>
 </main>
 
+<div id="drawer-root" hidden></div>
+
 <footer class="footer">
-  <p><strong>BJK Spor</strong> — Beşiktaş futbol ve basketbol verileri · Kaynak: salt okunur Google Drive Excel tabloları, ESPN ve EuroLeague açık verileri</p>
-  <p class="dim">Günlük güncelleme: her gün 07:00 KST (22:00 UTC). Site yalnızca halka açık spor verisi içerir; kişisel veri, hesap veya kimlik bilgisi tutmaz.</p>
+  <p><strong>BJK Spor v2.0</strong> — Beşiktaş futbol ve basketbol analitik panosu · Kaynak: salt okunur Google Drive Excel tabloları, ESPN ve EuroLeague açık verileri</p>
+  <p class="dim">Günlük güncelleme: her gün 07:00 KST (22:00 UTC). Site yalnızca halka açık spor verisi içerir; kişisel veri, hesap veya kimlik bilgisi tutmaz. Tüm grafikler yerel SVG; dış CDN bağlantısı yoktur.</p>
   <p class="dim" id="footer-sync"></p>
 </footer>
 
+<script src="player-names.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

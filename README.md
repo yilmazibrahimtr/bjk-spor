@@ -9,10 +9,20 @@ Beşiktaş'ın futbol ve basketbol sezon verilerini tek bir GitHub Pages sitesin
 | **Genel Bakış** | Widget özeti: futbol & basketbol için sıradaki/son maçlar, puan durumu (ilk 5 + Beşiktaş), sezon liderleri, son senkronizasyon durumu ve varsa veri uyarıları |
 | **Futbol** | 2026–27 fikstür ve sonuçlar (Süper Lig / Avrupa filtresi, maça dokununca gol ve maç puanı ayrıntısı), kadro istatistikleri, puan durumu, sezon liderleri |
 | **Basketbol** | 2026–27 fikstür ve sonuçlar (EuroLeague / BSL filtresi, kutu skoru ayrıntısı), yaklaşan maçlar, kadro ortalamaları, puan durumu, sezon liderleri |
-| **Futbol Ligleri** | Süper Lig & UEFA Avrupa Ligi: puan durumu, takım istatistiği sıralaması (xG, şut, topa sahip…), oyuncu liderleri, kulüp künyeleri ve kadrolar |
-| **Basketbol Ligleri** | EuroLeague & Basketbol Süper Ligi: puan durumu, takım istatistikleri, oyuncu liderleri (maç başına ortalamalar), kulüp künyeleri ve kadrolar |
+| **Futbol Ligleri** | Süper Lig & UEFA Avrupa Ligi: puan durumu, xG–gerçek gol saçılım grafiği, 48 metrikli takım karşılaştırması (toplam / maç başı), 24 kategorili oyuncu liderleri, arama, kulüp künyesi + tam kadro çekmecesi |
+| **Basketbol Ligleri** | EuroLeague & Basketbol Süper Ligi: puan durumu, takım metrik karşılaştırması, oyuncu liderleri + şut ustaları, tüm oyuncular tablosu (arama/sıralama), kulüp künyesi + kadro + oyuncu istatistikleri çekmecesi |
+| **Canlı & API** | ESPN futbol (1.256 oyuncu, 51 takım fikstürü) ve EuroLeague basketbol (235 oyuncu, 38 fikstür, 20 takım istatistiği) açık verileri; arama/sıralama, veri tazeliği ve elle **Canlı Yenile** düğmesi |
 
-Tüm sayfa tek dosyadır (`docs/index.html` + `docs/styles.css` + `docs/app.js`); veriler yalnızca göreli `./data/*.json` yollarından okunur. Böylece GitHub Pages'te ve yerel bir statik sunucuda aynı şekilde çalışır; dal ayrımı yoktur.
+### v2.0 görsel ve içerik yükseltmesi
+
+- **Genel Bakış:** iki branş için premium skorboard kartları, canlı geri sayım (maç başlamasına kalan gün/saat/dakika/saniye), galibiyet oranı donut grafiği, son 5 maç form rozetleri, kategorili sezon liderleri.
+- **Saf SVG grafikler (dış kütüphane/CDN yok):** futbol kümülatif puan & gol farkı trendi (28 maç; üzerine gelince rakip/skor okunur), basketbol atılan–yenilen sayı çizgileri + fark çubukları (30 maç), lig saçılım grafiği (xG–Gol vb.), şut dağılım barları (2S%, 3S%, SA%).
+- **Tembel yüklenen maç detayları:** futbol maçlarında tam oyuncu kutu skoru + takım istatistik karşılaştırması; basketbolda Beşiktaş oyuncu kutu skoru, şut dağılımı ve liderler.
+- **Kadro ekonomisi:** futbol kadrosunda bonservis, piyasa değeri, yıllık maaş, sözleşme, önceki takım ve yaş; oyuncu satırına dokununca detay çekmecesi.
+- **Basketbol oyuncu profilleri:** maç başına/toplam geçişi, kariyer tablosu, maç maç kayıt ve şut barları.
+- **Basketbol oyuncu adları:** `docs/player-names.js` ortak modülü tüm basketbol adlarını **Adı Soyadı** biçimine getirir ve sıra/yazım farkıyla oluşan kopya satırları (ör. `Crawford Jordon` + `Jordan Crawford`) ağırlıklı ortalamayla birleştirir. Aynı modülü `scripts/leagues.js` ve `scripts/update.js` günlük senkronizasyonda da kullanır (`api-basketbol.json` için `LAST, FIRST` → `First Last`). Böylece futbol dışındaki tüm basketbol tabloları, liderler, çekmeceler ve API listeleri tek biçimde ve tekilleşmiş kalır.
+
+Sayfa iki küçük betikle çalışır: `docs/player-names.js` (ortak ad normalleştirme) ve `docs/app.js` (arayüz); stiller `docs/styles.css` içindedir. Veriler yalnızca göreli `./data/*.json` yollarından okunur. Böylece GitHub Pages'te ve yerel bir statik sunucuda aynı şekilde çalışır; dal ayrımı yoktur.
 
 ## Veri akışı
 
