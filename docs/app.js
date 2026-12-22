@@ -2484,7 +2484,8 @@
       const hit = sp[leagueId].find(matchTeam);
       if (hit) return hit;
     }
-    for (const k of Object.keys(sp)) {
+    const orderedKeys = ['tur.1', 'uefa.europa', ...Object.keys(sp).filter(k => k !== 'tur.1' && k !== 'uefa.europa')];
+    for (const k of orderedKeys) {
       if (Array.isArray(sp[k])) {
         const hit = sp[k].find(matchTeam);
         if (hit) return hit;
@@ -3596,9 +3597,9 @@
   function mcCompareRow(label, lv, rv, lTxt, rTxt, isTealRight = true) {
     const a = Number.isFinite(+lv) ? Math.max(0, +lv) : 0;
     const b = Number.isFinite(+rv) ? Math.max(0, +rv) : 0;
-    const tot = a + b || 1;
-    const lw = Math.round((a / tot) * 100);
-    const rw = Math.max(0, 100 - lw);
+    const tot = a + b;
+    const lw = tot ? Math.round((a / tot) * 100) : 0;
+    const rw = tot ? Math.max(0, 100 - lw) : 0;
     const lWin = a > b ? 'win' : '';
     const rWin = b > a ? (isTealRight ? 'win teal' : 'win') : '';
     return `<div class="mc-cmp-row">
@@ -3766,17 +3767,27 @@
 
   // ---------- PR #5: TAKIM KARŞILAŞTIRMA ARACI (BJK vs. Rakip) ----------
   function teamH2HList(sport) {
-    const names = new Set([BJK]);
+    const list = [BJK];
+    const addUnique = nm => {
+      if (!nm || isBJK(nm)) return;
+      const k = norm(nm);
+      if (!k) return;
+      const exists = list.some(e => {
+        const ek = norm(e);
+        return ek === k || (Math.min(k.length, ek.length) >= 5 && (ek.includes(k) || k.includes(ek)));
+      });
+      if (!exists) list.push(nm);
+    };
     if (sport === 'basketbol') {
-      for (const s of ((D.ligb && D.ligb.el && D.ligb.el.standings) || [])) if (s['Takım']) names.add(s['Takım']);
-      for (const s of ((D.ligb && D.ligb.bsl && D.ligb.bsl.standings) || [])) if (s['Takım']) names.add(s['Takım']);
-      for (const m of ((D.basketbol && D.basketbol.matches) || [])) if (m.rival) names.add(m.rival);
+      for (const s of ((D.ligb && D.ligb.el && D.ligb.el.standings) || [])) addUnique(s['Takım']);
+      for (const s of ((D.ligb && D.ligb.bsl && D.ligb.bsl.standings) || [])) addUnique(s['Takım']);
+      for (const m of ((D.basketbol && D.basketbol.matches) || [])) addUnique(m.rival);
     } else {
-      for (const t of ((D.ligf && D.ligf.sl && D.ligf.sl.teams) || [])) if (t.team) names.add(t.team);
-      for (const t of ((D.ligf && D.ligf.uel && D.ligf.uel.teams) || [])) if (t.team) names.add(t.team);
-      for (const m of ((D.futbol && D.futbol.matches) || [])) if (m.Rakip) names.add(m.Rakip);
+      for (const t of ((D.ligf && D.ligf.sl && D.ligf.sl.teams) || [])) addUnique(t.team);
+      for (const t of ((D.ligf && D.ligf.uel && D.ligf.uel.teams) || [])) addUnique(t.team);
+      for (const m of ((D.futbol && D.futbol.matches) || [])) addUnique(m.Rakip);
     }
-    return [...names].sort((a, b) => (isBJK(a) ? -1 : isBJK(b) ? 1 : a.localeCompare(b, 'tr')));
+    return list.sort((a, b) => (isBJK(a) ? -1 : isBJK(b) ? 1 : a.localeCompare(b, 'tr')));
   }
   function openTeamH2H(sport = 'futbol', rivalName = '') {
     const sp = sport === 'basketbol' ? 'basketbol' : 'futbol';
@@ -3793,17 +3804,18 @@
     const root = $('#team-h2h-root');
     if (root) { root.hidden = true; root.innerHTML = ''; }
   }
-  function teamMetricsForH2H(sport, teamName, split) {
+  function teamMetricsForH2H(sport, teamName, split, prefLeague = null) {
     const isB = sport === 'basketbol';
     const k = norm(teamName);
     const isSelf = isBJK(teamName);
     const mT = tn => tn && (norm(tn) === k || (isSelf && isBJK(tn)) || (k.length >= 5 && (norm(tn).includes(k) || k.includes(norm(tn)))));
-    const spRow = findSplitRow(sport, isB ? 'E' : null, teamName);
+    const spRow = findSplitRow(sport, isB ? 'E' : prefLeague, teamName);
     const bucket = spRow ? (spRow[split] || spRow.all) : null;
 
     if (!isB) {
       let lt = null;
-      if (D.ligf) for (const lk of ['sl', 'uel']) {
+      const ligOrder = prefLeague === 'uefa.europa' ? ['uel', 'sl'] : ['sl', 'uel'];
+      if (D.ligf) for (const lk of ligOrder) {
         const L = D.ligf[lk];
         if (L && Array.isArray(L.teams)) { lt = L.teams.find(t => mT(t.team)); if (lt) break; }
       }
@@ -3858,15 +3870,39 @@
     const list = teamH2HList(sport);
     const map = isB ? ((D.widget && D.widget.logosB) || {}) : ((D.widget && D.widget.logos) || {});
     const opts = sel => list.map(x => `<option value="${esc(x)}" ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
-    const da = teamMetricsForH2H(sport, a, split);
-    const db = teamMetricsForH2H(sport, b, split);
+    let prefLeague = null;
+    if (!isB && D.apiF && D.apiF.splits) {
+      const inLg = (lg, nm) => {
+        const arr = D.apiF.splits[lg];
+        if (!Array.isArray(arr)) return false;
+        const k = norm(nm);
+        return arr.some(r => r && (norm(r.team) === k || (isBJK(nm) && isBJK(r.team)) || (k.length >= 5 && (norm(r.team).includes(k) || k.includes(norm(r.team))))));
+      };
+      if (inLg('tur.1', a) && inLg('tur.1', b)) prefLeague = 'tur.1';
+      else if (inLg('uefa.europa', a) && inLg('uefa.europa', b)) prefLeague = 'uefa.europa';
+      else prefLeague = 'tur.1';
+    }
+    const da = teamMetricsForH2H(sport, a, split, prefLeague);
+    const db = teamMetricsForH2H(sport, b, split, prefLeague);
     const bars = da.metrics.map((m, i) => {
       const m2 = db.metrics[i];
       if (!m2) return '';
       const lv = +m.v || 0, rv = +m2.v || 0;
-      const max = Math.max(Math.abs(lv), Math.abs(rv), 0.1);
-      const lw = Math.round((Math.abs(lv) / max) * 100);
-      const rw = Math.round((Math.abs(rv) / max) * 100);
+      let lw, rw;
+      if (lv < 0 || rv < 0) {
+        if (lv === rv) { lw = 50; rw = 50; }
+        else {
+          const floor = Math.min(lv, rv, 0);
+          const la = lv - floor, ra = rv - floor;
+          const max = Math.max(la, ra, 0.1);
+          lw = Math.max(12, Math.round((la / max) * 100));
+          rw = Math.max(12, Math.round((ra / max) * 100));
+        }
+      } else {
+        const max = Math.max(lv, rv, 0.1);
+        lw = Math.round((lv / max) * 100);
+        rw = Math.round((rv / max) * 100);
+      }
       const lWin = m.lowGood ? lv < rv : lv > rv;
       const rWin = m.lowGood ? rv < lv : rv > lv;
       return `<div class="h2h-row">
@@ -3884,7 +3920,7 @@
     } else if (isB && D.basketbol && Array.isArray(D.basketbol.matches)) {
       h2hMatches = D.basketbol.matches.filter(m => mR(m.rival)).map(m => ({ key: String(m.no), date: m.date, score: `${m.pts}–${m.opp}`, res: m.res, org: m.org }));
     }
-    const h2hMatchHtml = h2hMatches.length ? `<div class="th2h-matches"><p class="eyebrow">Bu Sezon Aralarındaki Maçlar</p>${h2hMatches.map(m => `<div class="kunye-match-row"><span class="kunye-match-date">${esc(dayLabel(m.date, false))}</span><span class="kunye-match-opp">${tourLogo(m.org, 'sm')} ${esc(m.org || '')}</span><span class="kunye-match-score entity-link" data-open-match="${esc(sport + ':' + m.key)}" title="Maç Merkezini aç">${esc(m.score)}</span><span class="kunye-match-stat">${badge(m.res, 'sm')}</span></div>`).join('')}</div>` : '';
+    const h2hMatchHtml = h2hMatches.length ? `<div class="th2h-matches"><p class="eyebrow">Bu Sezon Aralarındaki Maçlar</p>${h2hMatches.map(m => `<div class="kunye-match-row"><span class="kunye-match-date">${esc(dayLabel(m.date, false))}</span><span>${tourLogo(m.org, 'sm')}</span><span class="kunye-match-opp">${esc(m.org || '')}</span><span class="kunye-match-score entity-link" data-open-match="${esc(sport + ':' + m.key)}" title="Maç Merkezini aç">${esc(m.score)}</span><span class="kunye-match-stat">${badge(m.res, 'sm')}</span></div>`).join('')}</div>` : '';
 
     root.hidden = false;
     root.innerHTML = `<div class="h2h-backdrop" data-team-h2h-close>
@@ -4100,7 +4136,12 @@
     if (p && p.country) bioRows.push(['Uyruk', esc(p.country)]);
     if (p && p.born) bioRows.push(['Doğum', esc(bornLabel(p.born))]);
     if (p && p.height) bioRows.push(['Boy', esc(p.height)]);
-    if (p && p.career) bioRows.push(['Kariyer', esc(String(p.career).slice(0, 120))]);
+    if (p && p.career) {
+      const careerTxt = Array.isArray(p.career)
+        ? [...new Set(p.career.slice().reverse().map(c => (typeof c === 'string' ? c : (c && c.team ? `${c.team}${c.season ? ` (${c.season})` : ''}` : ''))).filter(Boolean))].slice(0, 6).join(' · ')
+        : String(p.career).slice(0, 120);
+      if (careerTxt) bioRows.push(['Kariyer', esc(careerTxt)]);
+    }
 
     const recentHtml = games.slice().reverse().slice(0, 12).map(x => {
       const sc = `${x.m.pts}–${x.m.opp}`;
