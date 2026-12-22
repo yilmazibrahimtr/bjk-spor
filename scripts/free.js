@@ -2,16 +2,106 @@
 //  - Futbol: ESPN'in herkese açık JSON servisi (Süper Lig, UEFA kupaları, kupa maçları; logolar dahil)
 //  - Basketbol: EuroLeague'in resmi açık API'si (EuroLeague maçları; armalar dahil)
 // Çıktı, uygulamanın beklediği ortak biçimdedir: { team, teamFixtures, leagues:[{id,name,fixtures,standings}], logos }
+// v2.5 (PR #4): EuroLeague v3 advanced istatistikleri (teamAdvanced / advanced) ve
+//               sıfır ek istekle Genel / Ev / Deplasman + Son 5 Form (splits) özetleri.
 'use strict';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (bjk-spor; herkese acik spor sitesi)', Accept: 'application/json' };
-async function getJSON(url) {
-  const r = await fetch(url, { headers: UA });
+async function getJSON(url, timeoutMs = 20000) {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(timeoutMs) });
   if (!r.ok) throw new Error(`${url} → ${r.status}`);
   return r.json();
 }
 const pick = (...v) => v.find(x => x != null && x !== '');
 const num = v => (v == null || v === '' || isNaN(+v) ? null : +v);
+const pctNum = v => {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  const s = String(v).replace('%', '').trim();
+  const n = +s;
+  return isFinite(n) ? n : null;
+};
+
+// Sıfır ek istekle fikstür dizisinden Genel / İç Saha / Deplasman + Son 5 Form hesaplar.
+function computeSoccerSplits(fixtures) {
+  const map = new Map();
+  const ensure = tm => {
+    const k = String(tm.id || tm.name || '').trim();
+    if (!k) return null;
+    if (!map.has(k)) {
+      map.set(k, {
+        id: tm.id || null,
+        team: tm.name || '',
+        all: { m: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 },
+        home: { m: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 },
+        away: { m: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 },
+        _form: [],
+      });
+    }
+    return map.get(k);
+  };
+  const done = (fixtures || []).filter(f => f && f.status === 'FT' && f.hs != null && f.as != null && f.home && f.away)
+    .slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  for (const f of done) {
+    const H = ensure(f.home), A = ensure(f.away);
+    if (!H || !A) continue;
+    const hs = +f.hs, as = +f.as;
+    const rec = (t, bucket, gf, ga) => {
+      const r = gf > ga ? 'G' : gf < ga ? 'M' : 'B';
+      for (const b of [t.all, bucket]) {
+        b.m++; b.gf += gf; b.ga += ga;
+        if (r === 'G') { b.w++; b.pts += 3; }
+        else if (r === 'B') { b.d++; b.pts += 1; }
+        else b.l++;
+      }
+      t._form.push(r);
+    };
+    rec(H, H.home, hs, as);
+    rec(A, A.away, as, hs);
+  }
+  return [...map.values()].map(t => ({
+    id: t.id, team: t.team, all: t.all, home: t.home, away: t.away, form: t._form.slice(-5).join(''),
+  })).sort((a, b) => b.all.pts - a.all.pts || (b.all.gf - b.all.ga) - (a.all.gf - a.all.ga) || b.all.gf - a.all.gf);
+}
+
+function computeBasketSplits(fixtures) {
+  const map = new Map();
+  const ensure = tm => {
+    const k = String(tm.id || tm.name || '').trim();
+    if (!k) return null;
+    if (!map.has(k)) {
+      map.set(k, {
+        code: tm.id || null,
+        team: tm.name || '',
+        all: { m: 0, w: 0, l: 0, pf: 0, pa: 0, diff: 0 },
+        home: { m: 0, w: 0, l: 0, pf: 0, pa: 0, diff: 0 },
+        away: { m: 0, w: 0, l: 0, pf: 0, pa: 0, diff: 0 },
+        _form: [],
+      });
+    }
+    return map.get(k);
+  };
+  const done = (fixtures || []).filter(f => f && f.status === 'FT' && f.hs != null && f.as != null && f.home && f.away)
+    .slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  for (const f of done) {
+    const H = ensure(f.home), A = ensure(f.away);
+    if (!H || !A) continue;
+    const hs = +f.hs, as = +f.as;
+    const rec = (t, bucket, pf, pa) => {
+      const r = pf > pa ? 'G' : 'M';
+      for (const b of [t.all, bucket]) {
+        b.m++; b.pf += pf; b.pa += pa; b.diff = b.pf - b.pa;
+        if (r === 'G') b.w++; else b.l++;
+      }
+      t._form.push(r);
+    };
+    rec(H, H.home, hs, as);
+    rec(A, A.away, as, hs);
+  }
+  return [...map.values()].map(t => ({
+    code: t.code, team: t.team, all: t.all, home: t.home, away: t.away, form: t._form.slice(-5).join(''),
+  })).sort((a, b) => b.all.w - a.all.w || a.all.l - b.all.l || b.all.diff - a.all.diff);
+}
 
 // ---------------- ESPN futbol ----------------
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
@@ -55,6 +145,10 @@ async function espnFootball(seasonLabel, log, prev) {
     } catch (e) { log('ESPN takım fikstürü alınamadı:', e.message); }
   }
   out.teamFixtures = [...seen.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!out.teamFixtures.length && prev && prev.teamFixtures && prev.teamFixtures.length) {
+    out.teamFixtures = prev.teamFixtures;
+    Object.assign(out.logos, prev.logos || {});
+  }
   // Rakip takımların maçları (rakip sayfaları ve karşılaştırma için) — 6 saatte bir
   const fresh = prev && prev.leaguesChecked && (Date.now() - Date.parse(prev.leaguesChecked)) < 6 * 3600e3 && prev.leagues && prev.leagues.length;
   if (fresh) { out.leagues = prev.leagues; out.leaguesChecked = prev.leaguesChecked; Object.assign(out.logos, prev.logos || {}); }
@@ -94,6 +188,14 @@ async function espnFootball(seasonLabel, log, prev) {
     out.leaguesChecked = new Date().toISOString();
     log('ESPN rakip maçları:', ids.size, 'takım,', all.size, 'maç');
   }
+  // Sıfır ek istekle Ev / Deplasman + Son 5 Form (splits)
+  const splits = {};
+  for (const l of out.leagues || []) {
+    if (l.id === 'tur.1' || l.id === 'uefa.europa') {
+      splits[l.id] = computeSoccerSplits(l.fixtures || []);
+    }
+  }
+  if (Object.keys(splits).length) out.splits = splits;
   // takım fikstüründeki lig adlarını eşitle
   out.teamFixtures.forEach(f => { const L = ESPN_LEAGUES.find(l => l[1] === trLeague(f.league.name)); if (L) f.league = { id: L[0], name: L[1], round: f.league.round }; });
   if (!out.teamFixtures.length) out.error = 'ESPN’den fikstür alınamadı.';
@@ -140,12 +242,14 @@ function elGame(g) {
     venue: (g.venue && pick(g.venue.name, g.venue.code)) || ''
   };
 }
-async function euroleague(seasonLabel, log) {
+async function euroleague(seasonLabel, log, prev) {
   const y = +String(seasonLabel).slice(0, 4);
   const out = { sport: 'basketbol', source: 'EuroLeague', season: seasonLabel, team: 'BES', teamFixtures: [], leagues: [], logos: {}, error: null };
+  let gamesList = [];
   try {
     const j = await getJSON(`${EL}/E${y}/games`);
     const list = (j.data || j.games || j || []).map(elGame).sort((a, b) => (a.date < b.date ? -1 : 1));
+    gamesList = list;
     list.forEach(f => { for (const t of [f.home, f.away]) if (t.name && t.logo) out.logos[t.name] = t.logo; });
     out.leagues.push({ id: 'E', name: 'EuroLeague', standings: [], fixtures: list });
     out.teamFixtures = list.filter(f => f.home.id === 'BES' || f.away.id === 'BES');
@@ -153,7 +257,20 @@ async function euroleague(seasonLabel, log) {
       const k = list.find(f => /be[sş]ikta[sş]/i.test(f.home.name) || /be[sş]ikta[sş]/i.test(f.away.name));
       if (k) { out.team = /be[sş]ikta[sş]/i.test(k.home.name) ? k.home.id : k.away.id; out.teamFixtures = list.filter(f => f.home.id === out.team || f.away.id === out.team); }
     }
-  } catch (e) { out.error = 'EuroLeague verisi alınamadı: ' + e.message; log(out.error); }
+  } catch (e) {
+    out.error = 'EuroLeague verisi alınamadı: ' + e.message;
+    log(out.error);
+    if (prev && prev.leagues && prev.leagues.length) {
+      out.leagues = prev.leagues;
+      out.teamFixtures = prev.teamFixtures || [];
+      Object.assign(out.logos, prev.logos || {});
+      gamesList = (prev.leagues[0] && prev.leagues[0].fixtures) || [];
+    }
+  }
+  // Sıfır ek istekle Ev / Deplasman + Son 5 Form (splits)
+  if (gamesList.length) {
+    out.splits = { E: computeBasketSplits(gamesList) };
+  }
   // Tüm takımların oyuncu ve takım istatistikleri (maç başı ortalama)
   const EL3 = 'https://api-live.euroleague.net/v3/competitions/E/statistics';
   const q = `seasonMode=Single&seasonCode=E${y}&statisticMode=PerGame&limit=600`;
@@ -165,16 +282,76 @@ async function euroleague(seasonLabel, log) {
         or: num(r.offensiveRebounds), dr: num(r.defensiveRebounds), reb: num(r.totalRebounds), ast: num(r.assists), stl: num(r.steals), to: num(r.turnovers), blk: num(r.blocks), pf: num(r.foulsCommited), fd: num(r.foulsDrawn), pir: num(r.pir) }; })
       .filter(p => p.name && p.m);
     log('EuroLeague oyuncu istatistikleri:', out.players.length);
-  } catch (e) { log('EuroLeague oyuncu istatistikleri alınamadı:', e.message); }
+  } catch (e) {
+    log('EuroLeague oyuncu istatistikleri alınamadı:', e.message);
+    if (prev && prev.players) out.players = prev.players;
+  }
   try {
     const j = await getJSON(`${EL3}/teams/traditional?${q}`);
     out.teamStats = (j.teams || j.data || []).map(r => { const tm = r.team || {};
       return { team: tm.name, code: tm.code, m: num(r.gamesPlayed), pts: num(r.pointsScored), p2m: num(r.twoPointersMade), p2a: num(r.twoPointersAttempted), p3m: num(r.threePointersMade), p3a: num(r.threePointersAttempted), ftm: num(r.freeThrowsMade), fta: num(r.freeThrowsAttempted), or: num(r.offensiveRebounds), dr: num(r.defensiveRebounds), reb: num(r.totalRebounds), ast: num(r.assists), stl: num(r.steals), to: num(r.turnovers), blk: num(r.blocks), pf: num(r.foulsCommited), pir: num(r.pir) }; })
       .filter(t => t.team);
     log('EuroLeague takım istatistikleri:', out.teamStats.length);
-  } catch (e) { log('EuroLeague takım istatistikleri alınamadı:', e.message); }
+  } catch (e) {
+    log('EuroLeague takım istatistikleri alınamadı:', e.message);
+    if (prev && prev.teamStats) out.teamStats = prev.teamStats;
+  }
+  // v3 Gelişmiş istatistikler (eFG%, TS%, OR%, DR%, REB%, AST/TO, AST%, TO%, şut dağılımı) — ücretsiz/anahtarsız
+  try {
+    const j = await getJSON(`${EL3}/teams/advanced?${q}`);
+    const rows = (j.teams || j.data || []).map(r => { const tm = r.team || {};
+      return {
+        team: tm.name, code: tm.code, m: num(r.gamesPlayed),
+        efg: pctNum(r.effectiveFieldGoalPercentage),
+        ts: pctNum(r.trueShootingPercentage),
+        orPct: pctNum(r.offensiveReboundsPercentage),
+        drPct: pctNum(r.defensiveReboundsPercentage),
+        rebPct: pctNum(r.reboundsPercentage),
+        astTo: num(r.assistsToTurnoversRatio),
+        astRatio: pctNum(r.assistsRatio),
+        toRatio: pctNum(r.turnoversRatio),
+        p2Rate: pctNum(r.twoPointRate),
+        p3Rate: pctNum(r.threePointRate),
+        ftRate: pctNum(r.freeThrowsRate),
+        pts2Pct: pctNum(r.pointsFromTwoPointersPercentage),
+        pts3Pct: pctNum(r.pointsFromThreePointersPercentage),
+        ptsFtPct: pctNum(r.pointsFromFreeThrowsPercentage),
+      };
+    }).filter(t => t.team);
+    if (rows.length) out.teamAdvanced = rows;
+    log('EuroLeague gelişmiş takım istatistikleri:', rows.length);
+  } catch (e) {
+    log('EuroLeague gelişmiş takım istatistikleri alınamadı:', e.message);
+    if (prev && prev.teamAdvanced) out.teamAdvanced = prev.teamAdvanced;
+  }
+  try {
+    const j = await getJSON(`${EL3}/players/advanced?${q}`);
+    const rows = (j.players || j.data || []).map(r => { const pl = r.player || {}, tm = pl.team || r.team || {};
+      return {
+        lg: 'EuroLeague', team: pick(tm.name, tm.tvCodes, tm.code), teamCode: tm.code,
+        name: pl.name, age: num(pl.age), img: pl.imageUrl, m: num(r.gamesPlayed), min: num(r.minutesPlayed),
+        efg: pctNum(r.effectiveFieldGoalPercentage),
+        ts: pctNum(r.trueShootingPercentage),
+        orPct: pctNum(r.offensiveReboundsPercentage),
+        drPct: pctNum(r.defensiveReboundsPercentage),
+        rebPct: pctNum(r.reboundsPercentage),
+        astTo: num(r.assistsToTurnoversRatio),
+        astRatio: pctNum(r.assistsRatio),
+        toRatio: pctNum(r.turnoversRatio),
+        p2Rate: pctNum(r.twoPointAttemptsRatio),
+        p3Rate: pctNum(r.threePointAttemptsRatio),
+        ftRate: pctNum(r.freeThrowsRate),
+        poss: num(r.possesions),
+      };
+    }).filter(p => p.name && p.m);
+    if (rows.length) out.advanced = rows;
+    log('EuroLeague gelişmiş oyuncu istatistikleri:', rows.length);
+  } catch (e) {
+    log('EuroLeague gelişmiş oyuncu istatistikleri alınamadı:', e.message);
+    if (prev && prev.advanced) out.advanced = prev.advanced;
+  }
   if (!out.error && !out.teamFixtures.length) out.error = 'EuroLeague verisinde Beşiktaş maçı bulunamadı.';
   return out;
 }
 
-module.exports = { espnFootball, euroleague };
+module.exports = { espnFootball, euroleague, computeSoccerSplits, computeBasketSplits };

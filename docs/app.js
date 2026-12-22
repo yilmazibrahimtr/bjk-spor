@@ -58,6 +58,16 @@
     cmdkQ: '',
     cmdkIdx: 0,
     refreshedAt: null,
+    standSplitF: 'all',
+    standSplitB: 'all',
+    flLeaderTeam: 'all',
+    flLeaderMetric: 'g',
+    flLeaderQ: '',
+    blLeaderTeam: 'all',
+    fTeamTableSort: { key: 'Puan', dir: -1 },
+    fTeamTableQ: '',
+    bTeamTableSort: { key: 'Attığı / maç', dir: -1 },
+    bTeamTableQ: '',
   };
 
   // ---------- yardımcılar ----------
@@ -2455,6 +2465,160 @@
     </div>`;
   }
 
+
+  // ---------- PR #4: TÜM LİG VERİLERİ & ÜCRETSİZ API YARDIMCILARI ----------
+  function findSplitRow(sport, leagueId, teamName) {
+    const key = norm(teamName);
+    const matchTeam = r => r && (norm(r.team) === key || (isBJK(teamName) && isBJK(r.team)) || (key.length >= 5 && (norm(r.team).includes(key) || key.includes(norm(r.team)))));
+    if (sport === 'basketbol') {
+      const arr = D.apiB && D.apiB.splits && (D.apiB.splits[leagueId || 'E'] || D.apiB.splits.E);
+      if (Array.isArray(arr)) return arr.find(matchTeam) || null;
+      return null;
+    }
+    const sp = D.apiF && D.apiF.splits;
+    if (!sp) return null;
+    if (leagueId && Array.isArray(sp[leagueId])) {
+      const hit = sp[leagueId].find(matchTeam);
+      if (hit) return hit;
+    }
+    for (const k of Object.keys(sp)) {
+      if (Array.isArray(sp[k])) {
+        const hit = sp[k].find(matchTeam);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+  function findBasketTeamAdv(teamName) {
+    const arr = D.apiB && D.apiB.teamAdvanced;
+    if (!Array.isArray(arr)) return null;
+    const key = norm(teamName);
+    return arr.find(r => norm(r.team) === key || (isBJK(teamName) && isBJK(r.team)) || (key.length >= 5 && (norm(r.team).includes(key) || key.includes(norm(r.team))))) || null;
+  }
+  function findBasketPlayerAdv(rawName, teamHint) {
+    const arr = D.apiB && D.apiB.advanced;
+    if (!Array.isArray(arr)) return null;
+    const nk = norm(PN.toFirstLast(rawName));
+    const tk = norm(teamHint || '');
+    return arr.find(r => norm(PN.toFirstLast(r.name)) === nk && (!tk || norm(r.team).includes(tk) || tk.includes(norm(r.team))))
+      || arr.find(r => norm(PN.toFirstLast(r.name)) === nk) || null;
+  }
+  function findRivalPlayer(sport, rawName, hintTeam) {
+    const isB = sport === 'basketbol';
+    const nm = isB ? PN.toFirstLast(rawName) : String(rawName || '');
+    const nk = norm(nm);
+    const tk = norm(hintTeam || '');
+    const matchT = t => !tk || norm(t) === tk || norm(t).includes(tk) || tk.includes(norm(t));
+    if (!isB) {
+      const af = (D.apiF && D.apiF.players) || [];
+      const hit = af.find(p => norm(p.name) === nk && matchT(p.team)) || af.find(p => norm(p.name) === nk);
+      if (hit) return { source: 'ESPN', p: hit, lg: hit.lg || 'Süper Lig', team: hit.team || '' };
+      if (D.ligf) {
+        for (const k of ['sl', 'uel']) {
+          const L = D.ligf[k];
+          if (!L) continue;
+          const ros = (L.roster || []).find(r => norm(r.name) === nk && matchT(r.team));
+          if (ros) return { source: 'Excel', p: ros, lg: k === 'sl' ? 'Süper Lig' : 'UEFA Avrupa Ligi', team: ros.team || '', isRoster: true };
+        }
+      }
+      return null;
+    }
+    const lb = D.ligb;
+    if (lb) {
+      for (const k of ['el', 'bsl']) {
+        const L = lb[k];
+        if (!L) continue;
+        const hit = (L._players || []).find(p => norm(PN.toFirstLast(p.name)) === nk && matchT(p.team));
+        if (hit) return { source: k === 'el' ? 'EuroLeague' : 'BSL', p: hit, lg: k === 'el' ? 'EuroLeague' : 'BSL', team: hit.team || '', adv: findBasketPlayerAdv(nm, hit.team) };
+      }
+      for (const k of ['el', 'bsl']) {
+        const L = lb[k];
+        if (!L) continue;
+        const hit = (L._players || []).find(p => norm(PN.toFirstLast(p.name)) === nk);
+        if (hit) return { source: k === 'el' ? 'EuroLeague' : 'BSL', p: hit, lg: k === 'el' ? 'EuroLeague' : 'BSL', team: hit.team || '', adv: findBasketPlayerAdv(nm, hit.team) };
+      }
+    }
+    const ab = (D.apiB && D.apiB.players) || [];
+    const ahit = ab.find(p => norm(PN.toFirstLast(p.name)) === nk && matchT(p.team)) || ab.find(p => norm(PN.toFirstLast(p.name)) === nk);
+    if (ahit) return { source: 'EuroLeague', p: ahit, lg: 'EuroLeague', team: ahit.team || '', adv: findBasketPlayerAdv(nm, ahit.team) };
+    return null;
+  }
+  function dataCoverageCard(sport, leagueKey) {
+    const isB = sport === 'basketbol';
+    const items = isB ? [
+      { k: 'EuroLeague Fikstür & Kadro', v: 'Ücretsiz Açık API', cls: 'ok', d: 'api-live.euroleague.net (v2/v3 traditional + advanced)' },
+      { k: 'EuroLeague Gelişmiş (eFG%, TS%)', v: (D.apiB && D.apiB.teamAdvanced && D.apiB.teamAdvanced.length) ? 'Aktif (Canlı)' : 'Bekleniyor', cls: (D.apiB && D.apiB.teamAdvanced && D.apiB.teamAdvanced.length) ? 'ok' : 'warn', d: 'Anahtarsız · v3/statistics/*/advanced' },
+      { k: 'BSL Oyuncu & Takım İstatistikleri', v: 'Drive Excel', cls: 'teal', d: 'TBF Cloudflare korumalı; BSL fikstür API-Sports (2–3 istek/gün)' },
+      { k: 'Ev / Deplasman & Son 5 Form', v: (D.apiB && D.apiB.splits && D.apiB.splits.E) ? 'Otomatik (0 Ek İstek)' : 'Standart', cls: 'ok', d: 'Mevcut fikstür verisinden hesaplanır' },
+    ] : [
+      { k: 'Süper Lig & UEL Fikstür + Oyuncu', v: 'Ücretsiz Açık API', cls: 'ok', d: 'site.api.espn.com (1.256 oyuncu · şut, gol, asist, kart, kurtarış)' },
+      { k: 'xG, xGA, xPuan, Koşu & Pas', v: 'Drive Excel', cls: 'teal', d: 'ESPN ücretsiz uçlarında xG yok; Excel sezon dosyasından gelir' },
+      { k: 'Ev / Deplasman & Son 5 Form', v: (D.apiF && D.apiF.splits) ? 'Otomatik (0 Ek İstek)' : 'Standart', cls: 'ok', d: 'Mevcut ESPN rakip maçlarından hesaplanır' },
+      { k: 'Kulüp Künyeleri & Kadrolar', v: 'Drive + ESPN', cls: 'teal', d: 'Tüm kulüp bilgileri, teknik heyet ve oyuncu istatistikleri birleşik' },
+    ];
+    return `<div class="card coverage-card" style="margin-top:16px">
+      <div class="card-head"><h3>Veri Kapsamı &amp; Kaynak Şeffaflığı</h3><span class="sub">${esc(leagueKey ? ligLabel(leagueKey) : '')} · sıfır uydurma veri</span></div>
+      <div class="coverage-grid">${items.map(it => `<div class="cov-item"><div class="cov-top"><b>${esc(it.k)}</b><span class="cov-badge ${it.cls}">${esc(it.v)}</span></div><span class="small dim">${esc(it.d)}</span></div>`).join('')}</div>
+    </div>`;
+  }
+  const F_API_METRICS = [
+    ['g', 'Gol'], ['a', 'Asist'], ['sh', 'Şut'], ['sot', 'İsabetli Şut'],
+    ['yc', 'Sarı Kart'], ['rc', 'Kırmızı Kart'], ['fc', 'Faul Yaptı'], ['fs', 'Faul Aldı'],
+    ['sv', 'Kurtarış'], ['ga', 'Yenilen Gol'], ['m', 'Maç'],
+  ];
+  function fLeaguePlayersRegion() {
+    const AF = D.apiF;
+    if (!AF || !Array.isArray(AF.players) || !AF.players.length) return '<p class="dim small">ESPN oyuncu istatistiği bulunamadı.</p>';
+    const lgName = state.ligF === 'uel' ? 'UEFA Avrupa Ligi' : 'Süper Lig';
+    const map = (D.widget && D.widget.logos) || {};
+    const allLg = AF.players.filter(p => p.lg === lgName);
+    const teams = [...new Set(allLg.map(p => p.team).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+    const tf = state.flLeaderTeam && state.flLeaderTeam !== 'all' ? state.flLeaderTeam : 'all';
+    const metric = F_API_METRICS.some(m => m[0] === state.flLeaderMetric) ? state.flLeaderMetric : 'g';
+    const q = norm(state.flLeaderQ);
+    const rows = allLg
+      .filter(p => (tf === 'all' || p.team === tf) && (!q || norm([p.name, p.team, p.pos].join(' ')).includes(q)))
+      .slice()
+      .sort((a, b) => (+b[metric] || 0) - (+a[metric] || 0) || (+b.g || 0) - (+a.g || 0))
+      .slice(0, 24);
+    const mLabel = (F_API_METRICS.find(m => m[0] === metric) || [metric, metric])[1];
+    return `<div class="toolbar toolbar-split" style="margin-bottom:10px">
+      <div class="select-row tight"><label for="fl-api-metric">Metrik</label><select id="fl-api-metric" data-set="flLeaderMetric">${F_API_METRICS.map(([k, l]) => `<option value="${k}" ${k === metric ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="select-row tight"><label for="fl-api-team">Takım</label><select id="fl-api-team" data-set="flLeaderTeam"><option value="all" ${tf === 'all' ? 'selected' : ''}>Tüm Takımlar (${teams.length})</option>${teams.map(t => `<option value="${esc(t)}" ${t === tf ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <input type="search" class="inline-search" data-fl-leader-q value="${esc(state.flLeaderQ || '')}" placeholder="Oyuncu ara…">
+    </div>
+    <p class="small dim" style="margin:0 0 8px">${allLg.length} oyuncu · ${esc(mLabel)} sıralaması (ilk ${rows.length}) · oyuncuya veya takıma tıklayın</p>
+    <div class="leader-grid">${rows.map((p, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm"><span class="entity-link" ${playerKeyAttr('futbol', p.name)} data-player-team="${esc(p.team || '')}">${esc(p.name)}</span> <small><span class="entity-link" ${teamKeyAttr('futbol', p.team)}>${esc(p.team || '')}</span>${p.pos ? ' · ' + esc(p.pos) : ''} · ${p.m || 0} maç</small></span><span class="val">${int(+p[metric] || 0)}</span></div>`).join('') || '<p class="dim small">Filtreye uyan oyuncu yok.</p>'}</div>`;
+  }
+  function fTeamStatsTableRegion() {
+    const LF = D.ligf; if (!LF) return '';
+    const key = LF[state.ligF] ? state.ligF : (LF.sl ? 'sl' : Object.keys(LF)[0]);
+    const L = LF[key]; if (!L || !Array.isArray(L.teams)) return '';
+    const map = (D.widget && D.widget.logos) || {};
+    const cols = ['Puan', 'Atılan', 'Yenilen', 'xG', 'xGA', 'xPuan', 'Şut', 'İsabetli şut', 'Net fırsat', 'Topa sahip %', 'Pas', 'Koşu (km)', 'Sarı kart']
+      .filter(c => L.teams.some(t => typeof (t.sum || {})[c] === 'number'));
+    const st = state.fTeamTableSort || { key: 'Puan', dir: -1 };
+    const q = norm(state.fTeamTableQ);
+    const valOf = (t, c) => {
+      const v = (t.sum || {})[c];
+      if (typeof v !== 'number') return -999999;
+      return /%/.test(c) && t.m ? v / t.m : v;
+    };
+    const arr = L.teams.filter(t => !q || norm(t.team).includes(q)).slice().sort((a, b) => {
+      if (st.key === 'team') return String(a.team).localeCompare(String(b.team), 'tr') * st.dir;
+      return (valOf(b, st.key) - valOf(a, st.key)) * -st.dir;
+    });
+    const th = (k, lbl) => `<th class="sortable ${st.key === k ? 'active' : ''}" data-sort-ftt="${esc(k)}" tabindex="0" role="button">${esc(lbl)}</th>`;
+    const body = arr.map((t, i) => `<tr class="${isBJK(t.team) ? 'bjk' : ''}"><td class="c">${i + 1}</td><td><span class="team-cell entity-link" ${teamKeyAttr('futbol', t.team)}>${crest(t.team, map, 'sm')}<span class="nm">${esc(t.team)}</span></span></td><td class="c">${t.m}</td>${cols.map(c => {
+      const raw = (t.sum || {})[c];
+      if (typeof raw !== 'number') return '<td class="c">—</td>';
+      if (/%/.test(c)) return `<td class="c">${t.m ? nf(raw / t.m, 1) + '%' : '—'}</td>`;
+      return `<td class="c">${Number.isInteger(raw) ? int(raw) : nf(raw, 1)}</td>`;
+    }).join('')}</tr>`).join('');
+    return `<div class="toolbar"><input type="search" class="inline-search" data-ftt-q value="${esc(state.fTeamTableQ || '')}" placeholder="Takım ara…"><span class="toolbar-hint small dim">${arr.length} takım · sütun başlığı sıralar</span></div>
+      <div class="table-wrap"><table class="mini-table sortable-tbl"><thead><tr><th class="c">#</th>${th('team', 'Takım')}<th class="c">O</th>${cols.map(c => th(c, c)).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
   function renderFutbolLigi() {
     const LF = D.ligf;
     if (!LF) return missingCard('lig-futbol.json');
@@ -2473,12 +2637,21 @@
     const clubs = (L.clubs || []).slice().sort((a, b) => String(a.team).localeCompare(String(b.team), 'tr'));
     const posByTeam = new Map(teams.map((t, i) => [t.team, i + 1]));
     const formHtml = f => formPills(String(f || '').split(''), 5);
-    const standingBody = teams.map((t, i) => {
-      const s = t.sum || {}; const av = (+s.Atılan || 0) - (+s.Yenilen || 0);
+    const fSplit = state.standSplitF || 'all';
+    const espnLgId = key === 'uel' ? 'uefa.europa' : 'tur.1';
+    const splitRows = (fSplit !== 'all' && D.apiF && D.apiF.splits && Array.isArray(D.apiF.splits[espnLgId])) ? D.apiF.splits[espnLgId] : null;
+    const standingRowsData = splitRows
+      ? splitRows.map(sp => {
+          const b = sp[fSplit] || sp.all || {};
+          return { team: sp.team, m: b.m || 0, w: b.w || 0, d: b.d || 0, l: b.l || 0, gf: b.gf || 0, ga: b.ga || 0, pts: b.pts || 0, form: sp.form || '' };
+        }).filter(x => x.m > 0).sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf)
+      : teams.map(t => { const s = t.sum || {}; return { team: t.team, m: t.m ?? 0, w: t.w ?? 0, d: t.d ?? 0, l: t.l ?? 0, gf: s.Atılan ?? 0, ga: s.Yenilen ?? 0, pts: s.Puan ?? 0, form: t.form || '' }; });
+    const standingBody = standingRowsData.map((t, i) => {
+      const av = (+t.gf || 0) - (+t.ga || 0);
       return `<tr class="${isBJK(t.team) ? 'bjk' : ''}">
-        <td>${i + 1}</td><td><span class="team-cell">${crest(t.team, map)}<span class="nm">${esc(t.team)}</span></span></td>
-        <td>${t.m ?? '—'}</td><td>${t.w ?? '—'}</td><td>${t.d ?? '—'}</td><td>${t.l ?? '—'}</td>
-        <td>${s.Atılan ?? '—'}</td><td>${s.Yenilen ?? '—'}</td><td>${av > 0 ? '+' + av : av}</td><td><b>${s.Puan ?? '—'}</b></td><td class="c">${formHtml(t.form)}</td>
+        <td>${i + 1}</td><td><span class="team-cell entity-link" ${teamKeyAttr('futbol', t.team)}>${crest(t.team, map)}<span class="nm">${esc(t.team)}</span></span></td>
+        <td>${t.m}</td><td>${t.w}</td><td>${t.d}</td><td>${t.l}</td>
+        <td>${t.gf}</td><td>${t.ga}</td><td>${av > 0 ? '+' + av : av}</td><td><b>${t.pts}</b></td><td class="c">${formHtml(t.form)}</td>
       </tr>`;
     }).join('');
     const clubCards = clubs.map(c => `<button type="button" class="club-card ${isBJK(c.team) ? 'bjk' : ''}" data-open-fclub="${esc(c.team)}">
@@ -2496,7 +2669,7 @@
       <div class="sticky-search">${searchBox('flig', 'Kulüp, oyuncu, teknik adam veya şehir ara…')}</div>
       <div data-search-out="flig">${ligFSearchRegion()}</div>
       <div id="flig-rest" ${searching ? 'hidden' : ''}>
-        <div class="card"><div class="card-head"><h3>Puan Durumu</h3><span class="sub">${teams.length} takım · ${esc(key === 'sl' ? 'Süper Lig' : 'UEFA Avrupa Ligi')}</span></div>
+        <div class="card"><div class="card-head"><h3>Puan Durumu</h3><div class="toggle-group" role="tablist" aria-label="Puan durumu görünümü"><button type="button" class="chip sm ${fSplit === 'all' ? 'active' : ''}" data-stand-split-f="all">Genel</button><button type="button" class="chip sm ${fSplit === 'home' ? 'active' : ''}" data-stand-split-f="home">İç Saha</button><button type="button" class="chip sm ${fSplit === 'away' ? 'active' : ''}" data-stand-split-f="away">Deplasman</button></div><span class="sub">${standingRowsData.length} takım · ${fSplit === 'all' ? 'Excel' : 'ESPN fikstür'}</span></div>
           <div class="table-wrap"><table class="standings-tbl"><thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>B</th><th>M</th><th>A</th><th>Y</th><th>AV</th><th>P</th><th class="c">Form</th></tr></thead><tbody>${standingBody}</tbody></table></div>
         </div>
 
@@ -2519,11 +2692,18 @@
             <select id="f-leader" data-set="fLeader">${leaders.map((l, i) => `<option value="${i}" ${i === li ? 'selected' : ''}>${esc(l.k)}</option>`).join('')}</select>
             <span class="small dim">${esc(leader ? leader.k : '')} · sezon toplamı</span>
           </div>
-          <div class="leader-grid">${leader ? leader.list.slice(0, 10).map((r, i) => `<div class="leader-item"><span class="rk">${r.r ?? i + 1}</span><span class="nm">${esc(r.name)} <small>${esc(r.team || '')}</small></span><span class="val">${Number.isInteger(r.v) ? int(r.v) : nf(r.v, 1)}</span></div>`).join('') : '<p class="dim small">Lider listesi yok.</p>'}</div>
+          <div class="leader-grid">${leader ? leader.list.slice(0, 10).map((r, i) => `<div class="leader-item"><span class="rk">${r.r ?? i + 1}</span><span class="nm"><span class="entity-link" ${playerKeyAttr('futbol', r.name)} data-player-team="${esc(r.team || '')}">${esc(r.name)}</span> <small><span class="entity-link" ${teamKeyAttr('futbol', r.team)}>${esc(r.team || '')}</span></small></span><span class="val">${Number.isInteger(r.v) ? int(r.v) : nf(r.v, 1)}</span></div>`).join('') : '<p class="dim small">Lider listesi yok.</p>'}</div>
         </div>
+
+        <div class="section-title"><h2>Lig Geneli Takım İstatistik Tablosu</h2><span class="hint">xG, xGA, xPuan, şut, topa sahip olma, pas, koşu</span></div>
+        <div class="card" id="ftt-region">${fTeamStatsTableRegion()}</div>
+
+        <div class="section-title"><h2>Lig Geneli Oyuncu Liderleri (ESPN Canlı)</h2><span class="hint">arama, takım filtresi ve metrik seçimi · tüm oyuncular tıklanabilir</span></div>
+        <div class="card" id="fl-api-leaders">${fLeaguePlayersRegion()}</div>
 
         <div class="section-title"><h2>Kulüp Künyeleri ve Kadrolar</h2><span class="hint">${clubs.length} kulüp · karta dokununca tam künye + kadro açılır</span></div>
         <div class="club-grid">${clubCards || '<p class="dim small">Kulüp bilgisi yok.</p>'}</div>
+        ${dataCoverageCard('futbol', key)}
       </div>`;
   }
 
@@ -2537,6 +2717,7 @@
     ['pts', 'Sayı ort.'], ['reb', 'Ribaund ort.'], ['ast', 'Asist ort.'], ['pir', 'PIR ort.'], ['stl', 'Top çalma ort.'],
     ['blk', 'Blok ort.'], ['min', 'Dakika ort.'], ['to', 'Top kaybı ort.'], ['p3m', 'Üçlük isabet ort.'], ['ftm', 'Serbest atış ort.'],
     ['p2p', '2 sayı %'], ['p3p', '3 sayı %'], ['ftp', 'Serbest atış %'],
+    ['efg', 'eFG % (EuroLeague)'], ['ts', 'TS % (EuroLeague)'],
   ];
   function bPlayerPct(p, k) {
     if (k === 'p2p') return +p.p2a > 0 ? p.p2m / p.p2a : null;
@@ -2546,6 +2727,10 @@
   }
   function bPlayerMetricVal(p, k) {
     if (['p2p', 'p3p', 'ftp'].includes(k)) return bPlayerPct(p, k);
+    if (k === 'efg' || k === 'ts') {
+      const adv = findBasketPlayerAdv(p.name, p.team);
+      return adv && typeof adv[k] === 'number' ? adv[k] / 100 : null;
+    }
     const v = p[k];
     return typeof v === 'number' && Number.isFinite(v) ? v : null;
   }
@@ -2590,8 +2775,8 @@
     const th = (k, label) => `<th class="sortable ${sk === k ? 'active' : ''}" data-sort-bl="${k}" tabindex="0" role="button">${label}</th>`;
     const rows = shown.map((p, i) => `<tr>
         <td class="c">${i + 1}</td>
-        <td><span class="team-cell">${avatar(p.name, null, 'sm')}<span class="nm strong">${esc(PN.toFirstLast(p.name))}</span></span></td>
-        <td>${esc(p.team)}</td>
+        <td><span class="team-cell entity-link" ${playerKeyAttr('basketbol', PN.toFirstLast(p.name))} data-player-team="${esc(p.team || '')}">${avatar(p.name, null, 'sm')}<span class="nm strong">${esc(PN.toFirstLast(p.name))}</span></span></td>
+        <td><span class="entity-link" ${teamKeyAttr('basketbol', p.team)}>${esc(p.team)}</span></td>
         <td class="c">${p.m}</td><td class="c">${p.gs}</td>
         <td class="c">${nf(p.min, 1)}</td><td class="c"><b>${nf(p.pts, 1)}</b></td><td class="c">${nf(p.reb, 1)}</td><td class="c">${nf(p.ast, 1)}</td>
         <td class="c">${nf(p.stl, 1)}</td><td class="c">${nf(p.to, 1)}</td><td class="c">${nf(p.blk, 1)}</td><td class="c"><b>${nf(p.pir, 1)}</b></td>
@@ -2664,11 +2849,18 @@
     const L = LB[key];
     const map = (D.widget && D.widget.logosB) || {};
     const players = L._players || [];
-    const standings = [...(L.standings || [])].sort((a, b) => (+a['Sıra'] || 0) - (+b['Sıra'] || 0));
+    const bSplit = key === 'el' ? (state.standSplitB || 'all') : 'all';
+    const bSplitRows = (bSplit !== 'all' && D.apiB && D.apiB.splits && Array.isArray(D.apiB.splits.E)) ? D.apiB.splits.E : null;
+    const standings = bSplitRows
+      ? bSplitRows.map(sp => {
+          const b = sp[bSplit] || sp.all || {};
+          return { 'Takım': sp.team, 'Maç': b.m || 0, 'G': b.w || 0, 'M': b.l || 0, 'G %': b.m ? b.w / b.m : 0, 'Attığı': b.pf || 0, 'Yediği': b.pa || 0, 'Averaj': b.diff || 0, form: sp.form || '' };
+        }).filter(x => x['Maç'] > 0).sort((a, b) => b['G %'] - a['G %'] || b['Averaj'] - a['Averaj']).map((r, i) => ({ ...r, 'Sıra': i + 1 }))
+      : [...(L.standings || [])].sort((a, b) => (+a['Sıra'] || 0) - (+b['Sıra'] || 0));
     const stBody = standings.map(s => {
       const bjk = isBJK(s['Takım']);
       return `<tr class="${bjk ? 'bjk' : ''}">
-        <td>${s['Sıra'] ?? '—'}</td><td><span class="team-cell">${crest(s['Takım'], map)}<span class="nm">${esc(s['Takım'])}</span></span></td>
+        <td>${s['Sıra'] ?? '—'}</td><td><span class="team-cell entity-link" ${teamKeyAttr('basketbol', s['Takım'])}>${crest(s['Takım'], map)}<span class="nm">${esc(s['Takım'])}</span></span></td>
         <td>${s['Maç'] ?? '—'}</td><td>${s['G'] ?? '—'}</td><td>${s['M'] ?? '—'}</td>
         <td>${s['G %'] != null ? pctOf(s['G %'], 0) : '—'}</td>
         <td>${s['Attığı'] ?? '—'}</td><td>${s['Yediği'] ?? '—'}</td><td>${s['Averaj'] ?? '—'}</td>${s['Puan'] != null ? `<td><b>${s['Puan']}</b></td>` : ''}
@@ -2687,13 +2879,15 @@
     const tmLabel = (B_TEAM_METRICS.find(m => m[0] === tm) || [tm, tm])[1];
     const bm = B_PLAYER_METRICS.some(m => m[0] === state.blMetric) ? state.blMetric : 'pts';
     state.blMetric = bm;
-    const isPctM = ['p2p', 'p3p', 'ftp'].includes(bm);
-    const pRows = players.filter(p => (p.m || 0) >= (isPctM ? 3 : 1)).map(p => ({ p, v: bPlayerMetricVal(p, bm) })).filter(x => x.v != null).sort((a, b) => b.v - a.v).slice(0, 15);
+    const isPctM = ['p2p', 'p3p', 'ftp', 'efg', 'ts'].includes(bm);
+    const blTeamList = [...new Set(players.map(p => p.team).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+    const blTf = state.blLeaderTeam && blTeamList.includes(state.blLeaderTeam) ? state.blLeaderTeam : 'all';
+    const pRows = players.filter(p => (blTf === 'all' || p.team === blTf) && (p.m || 0) >= (isPctM ? 3 : 1)).map(p => ({ p, v: bPlayerMetricVal(p, bm) })).filter(x => x.v != null).sort((a, b) => b.v - a.v).slice(0, 15);
     const pLabel = (B_PLAYER_METRICS.find(m => m[0] === bm) || [bm, bm])[1];
     const shootTop = (k, label) => {
       const aKey = k === 'p2p' ? 'p2a' : k === 'p3p' ? 'p3a' : 'fta';
       const rows = players.filter(p => (p.m || 0) >= 3 && +p[aKey] >= 2).map(p => ({ p, v: bPlayerPct(p, k) })).filter(x => x.v != null).sort((a, b) => b.v - a.v).slice(0, 5);
-      return `<div class="shoot-top"><p class="eyebrow">${label}</p>${rows.map(({ p, v }, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm">${esc(PN.toFirstLast(p.name))} <small>${esc(p.team)} · ${p.m} maç</small></span><span class="val">${pctOf(v, 1)}</span></div>`).join('') || '<p class="dim small">—</p>'}</div>`;
+      return `<div class="shoot-top"><p class="eyebrow">${label}</p>${rows.map(({ p, v }, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm"><span class="entity-link" ${playerKeyAttr('basketbol', PN.toFirstLast(p.name))} data-player-team="${esc(p.team || '')}">${esc(PN.toFirstLast(p.name))}</span> <small><span class="entity-link" ${teamKeyAttr('basketbol', p.team)}>${esc(p.team)}</span> · ${p.m} maç</small></span><span class="val">${pctOf(v, 1)}</span></div>`).join('') || '<p class="dim small">—</p>'}</div>`;
     };
     const clubs = (L.clubs || []).slice().sort((a, b) => String(a.team).localeCompare(String(b.team), 'tr'));
     const posByTeam = new Map(standings.map(s => [s['Takım'], s['Sıra']]));
@@ -2708,7 +2902,7 @@
       <div class="sticky-search">${searchBox('blig', 'Kulüp, oyuncu, başantrenör veya şehir ara…')}</div>
       <div data-search-out="blig">${ligBSearchRegion()}</div>
       <div id="blig-rest" ${searching ? 'hidden' : ''}>
-        <div class="card"><div class="card-head"><h3>Puan Durumu</h3><span class="sub">${standings.length} takım · ${L.games != null ? L.games + ' tamamlanan maç' : ''}</span></div>
+        <div class="card"><div class="card-head"><h3>Puan Durumu</h3>${key === 'el' && D.apiB && D.apiB.splits && D.apiB.splits.E ? `<div class="toggle-group" role="tablist" aria-label="Puan durumu görünümü"><button type="button" class="chip teal sm ${bSplit === 'all' ? 'active' : ''}" data-stand-split-b="all">Genel</button><button type="button" class="chip teal sm ${bSplit === 'home' ? 'active' : ''}" data-stand-split-b="home">İç Saha</button><button type="button" class="chip teal sm ${bSplit === 'away' ? 'active' : ''}" data-stand-split-b="away">Deplasman</button></div>` : ''}<span class="sub">${standings.length} takım · ${bSplit === 'all' ? (L.games != null ? L.games + ' tamamlanan maç' : '') : 'EuroLeague API'}</span></div>
           <div class="table-wrap"><table class="standings-tbl"><thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>M</th><th>G %</th><th>Attığı</th><th>Yediği</th><th>Averaj</th>${standings[0] && standings[0]['Puan'] != null ? '<th>P</th>' : ''}</tr></thead><tbody>${stBody}</tbody></table></div>
         </div>
 
@@ -2735,8 +2929,9 @@
             <div class="card-head"><h3>${esc(pLabel)} Sıralaması</h3><span class="sub">ilk 15 · asgari maç</span></div>
             <div class="select-row"><label for="b-metric">İstatistik</label>
               <select id="b-metric" data-set="blMetric">${B_PLAYER_METRICS.map(([k, l]) => `<option value="${k}" ${k === bm ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+              <select id="b-leader-team" data-set="blLeaderTeam" aria-label="Takım filtresi"><option value="all" ${blTf === 'all' ? 'selected' : ''}>Tüm Takımlar</option>${blTeamList.map(t => `<option value="${esc(t)}" ${t === blTf ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
             </div>
-            <div class="leader-list">${pRows.map(({ p, v }, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm">${esc(PN.toFirstLast(p.name))} <small>${esc(p.team)} · ${p.m} maç</small></span><span class="val">${isPctM ? pctOf(v, 1) : nf(v, 2)}</span></div>`).join('') || '<p class="dim small">Oyuncu verisi yok.</p>'}</div>
+            <div class="leader-list">${pRows.map(({ p, v }, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm"><span class="entity-link" ${playerKeyAttr('basketbol', PN.toFirstLast(p.name))} data-player-team="${esc(p.team || '')}">${esc(PN.toFirstLast(p.name))}</span> <small><span class="entity-link" ${teamKeyAttr('basketbol', p.team)}>${esc(p.team)}</span> · ${p.m} maç</small></span><span class="val">${isPctM ? pctOf(v, 1) : nf(v, 2)}</span></div>`).join('') || '<p class="dim small">Oyuncu verisi yok.</p>'}</div>
           </div>
           <div class="card">
             <div class="card-head"><h3>Şut İsabeti Liderleri</h3><span class="sub">2 sayı · 3 sayı · serbest atış (en az 3 maç, 2 deneme)</span></div>
@@ -2752,6 +2947,8 @@
 
         <div class="section-title"><h2>Kulüp Künyeleri ve Kadrolar</h2><span class="hint">${clubs.length} kulüp · karta dokununca tam künye + kadro + oyuncu istatistikleri açılır</span></div>
         <div class="club-grid">${clubCards || '<p class="dim small">Kulüp bilgisi yok.</p>'}</div>
+        ${key === 'el' && D.apiB && Array.isArray(D.apiB.teamAdvanced) && D.apiB.teamAdvanced.length ? `<div class="section-title"><h2>EuroLeague Gelişmiş Takım Verimliliği (Canlı API)</h2><span class="hint">eFG%, TS%, OR%, DR%, REB%, AST/TO, şut dağılımı</span></div><div class="card"><div class="table-wrap"><table class="mini-table"><thead><tr><th>Takım</th><th class="c">O</th><th class="c">eFG%</th><th class="c">TS%</th><th class="c">OR%</th><th class="c">DR%</th><th class="c">REB%</th><th class="c">AST/TO</th><th class="c">AST%</th><th class="c">TO%</th><th class="c">2S Oranı</th><th class="c">3S Oranı</th></tr></thead><tbody>${D.apiB.teamAdvanced.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(r => `<tr class="${isBJK(r.team) ? 'bjk' : ''}"><td><span class="team-cell entity-link" ${teamKeyAttr('basketbol', r.team)}>${crest(r.team, map, 'sm')}<span class="nm">${esc(r.team)}</span></span></td><td class="c">${r.m ?? '—'}</td><td class="c"><b>${r.efg != null ? nf(r.efg, 1) + '%' : '—'}</b></td><td class="c"><b>${r.ts != null ? nf(r.ts, 1) + '%' : '—'}</b></td><td class="c">${r.orPct != null ? nf(r.orPct, 1) + '%' : '—'}</td><td class="c">${r.drPct != null ? nf(r.drPct, 1) + '%' : '—'}</td><td class="c">${r.rebPct != null ? nf(r.rebPct, 1) + '%' : '—'}</td><td class="c">${r.astTo != null ? nf(r.astTo, 2) : '—'}</td><td class="c">${r.astRatio != null ? nf(r.astRatio, 1) + '%' : '—'}</td><td class="c">${r.toRatio != null ? nf(r.toRatio, 1) + '%' : '—'}</td><td class="c">${r.p2Rate != null ? nf(r.p2Rate, 1) + '%' : '—'}</td><td class="c">${r.p3Rate != null ? nf(r.p3Rate, 1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+        ${dataCoverageCard('basketbol', key)}
       </div>`;
   }
 
@@ -3347,11 +3544,93 @@
     return `<div class="${cls}"><span class="kunye-photo-fallback">${esc(initialsOf(name))}</span></div>`;
   }
 
-  function entityPlayerDrawerHtml(sport, rawName) {
+  function rivalPlayerDrawerHtml(sport, rawName, hintTeam) {
+    const isB = sport === 'basketbol';
+    const name = isB ? PN.toFirstLast(rawName) : String(rawName || '');
+    const hit = findRivalPlayer(sport, name, hintTeam);
+    if (!hit) return null;
+    const p = hit.p;
+    const team = hit.team || hintTeam || '';
+    const tLogo = findLogoAny(sport, team);
+    const tour = hit.lg || (isB ? 'EuroLeague' : 'Süper Lig');
+    const chips = `<span class="kunye-badge ${isB ? 'teal' : 'gold'}">${isB ? 'Basketbol' : 'Futbol'}</span>
+      <span class="tour-pill">${tourLogo(tour, 'sm')}${esc(tour)}</span>
+      ${p.no ? `<span class="kunye-badge">#${esc(p.no)}</span>` : ''}
+      ${p.pos ? `<span class="kunye-badge">${esc(p.pos)}</span>` : ''}
+      ${team ? `<span class="kunye-badge entity-link" ${teamKeyAttr(sport, team)}>${tLogo ? `<img src="${esc(tLogo)}" alt="" style="width:16px;height:16px;object-fit:contain">` : ''}${esc(team)}</span>` : ''}`;
+    let statsHtml = '';
+    let advHtml = '';
+    if (!isB) {
+      if (hit.isRoster) {
+        statsHtml = `<div class="bio-grid"><div><span>Rol / Mevki</span><b>${esc(p.role || '—')}</b></div><div><span>Ülke</span><b>${esc(p.c || '—')}</b></div></div>`;
+      } else {
+        statsHtml = `<div class="bio-grid stats-drawer">
+          <div><span>Maç</span><b>${int(p.m || 0)}</b></div>
+          <div><span>Gol</span><b class="gold">${int(p.g || 0)}</b></div>
+          <div><span>Asist</span><b>${int(p.a || 0)}</b></div>
+          <div><span>Şut</span><b>${int(p.sh || 0)}</b></div>
+          <div><span>İsabetli Şut</span><b>${int(p.sot || 0)}</b></div>
+          <div><span>Sarı / Kırmızı</span><b>${int(p.yc || 0)} / ${int(p.rc || 0)}</b></div>
+          <div><span>Faul Y / A</span><b>${int(p.fc || 0)} / ${int(p.fs || 0)}</b></div>
+          <div><span>Ofsayt</span><b>${int(p.off || 0)}</b></div>
+          ${(p.sv || p.ga || p.sf) ? `<div><span>Kurtarış / Y.Gol</span><b>${int(p.sv || 0)} / ${int(p.ga || 0)}</b></div>` : ''}
+          <div><span>Yedek Giriş</span><b>${int(p.sub || 0)}</b></div>
+        </div>`;
+      }
+    } else {
+      const pct = (m, a) => (+a > 0 ? nf((+m / +a) * 100, 1) + '%' : '—');
+      statsHtml = `<div class="bio-grid stats-drawer">
+        <div><span>Maç / İlk 5</span><b>${int(p.m || 0)} / ${int(p.gs || 0)}</b></div>
+        <div><span>Sayı Ort.</span><b class="gold">${p.pts != null ? nf(p.pts, 1) : '—'}</b></div>
+        <div><span>PIR Ort.</span><b>${p.pir != null ? nf(p.pir, 1) : '—'}</b></div>
+        <div><span>Ribaund Ort.</span><b>${p.reb != null ? nf(p.reb, 1) : '—'}</b></div>
+        <div><span>Asist Ort.</span><b>${p.ast != null ? nf(p.ast, 1) : '—'}</b></div>
+        <div><span>Dakika Ort.</span><b>${p.min != null ? nf(p.min, 1) : '—'}</b></div>
+        <div><span>Top Çalma</span><b>${p.stl != null ? nf(p.stl, 1) : '—'}</b></div>
+        <div><span>Top Kaybı</span><b>${p.to != null ? nf(p.to, 1) : '—'}</b></div>
+        <div><span>Blok</span><b>${p.blk != null ? nf(p.blk, 1) : '—'}</b></div>
+        <div><span>2S %</span><b>${pct(p.p2m, p.p2a)}</b></div>
+        <div><span>3S %</span><b>${pct(p.p3m, p.p3a)}</b></div>
+        <div><span>SA %</span><b>${pct(p.ftm, p.fta)}</b></div>
+      </div>`;
+      if (hit.adv) {
+        const a = hit.adv;
+        advHtml = `<div class="drawer-section"><p class="eyebrow">Gelişmiş Metrikler (EuroLeague API v3)</p><div class="bio-grid stats-drawer">
+          <div><span>eFG %</span><b class="gold">${a.efg != null ? nf(a.efg, 1) + '%' : '—'}</b></div>
+          <div><span>TS %</span><b class="gold">${a.ts != null ? nf(a.ts, 1) + '%' : '—'}</b></div>
+          <div><span>OR %</span><b>${a.orPct != null ? nf(a.orPct, 1) + '%' : '—'}</b></div>
+          <div><span>DR %</span><b>${a.drPct != null ? nf(a.drPct, 1) + '%' : '—'}</b></div>
+          <div><span>REB %</span><b>${a.rebPct != null ? nf(a.rebPct, 1) + '%' : '—'}</b></div>
+          <div><span>AST/TO</span><b>${a.astTo != null ? nf(a.astTo, 2) : '—'}</b></div>
+          <div><span>AST %</span><b>${a.astRatio != null ? nf(a.astRatio, 1) + '%' : '—'}</b></div>
+          <div><span>TO %</span><b>${a.toRatio != null ? nf(a.toRatio, 1) + '%' : '—'}</b></div>
+          ${a.age != null ? `<div><span>Yaş</span><b>${int(a.age)}</b></div>` : ''}
+        </div></div>`;
+      }
+    }
+    return `<div class="drawer-top">
+      ${kunyePhotoEl(name, '', isB)}
+      <div class="drawer-title"><h2>${esc(name)}</h2><div class="kunye-meta-chips">${chips}</div></div>
+      <button type="button" class="drawer-close" data-close-drawer aria-label="Kapat">×</button>
+    </div>
+    <div class="drawer-section"><p class="eyebrow">Sezon İstatistikleri · ${esc(hit.source)}</p>${statsHtml}</div>
+    ${advHtml}
+    ${team ? `<div class="drawer-section"><button type="button" class="q-pill ${isB ? 'teal' : ''}" ${teamKeyAttr(sport, team)}>Takım Künyesine Git: ${esc(team)} →</button></div>` : ''}`;
+  }
+
+  function entityPlayerDrawerHtml(sport, rawName, hintTeam) {
     const isB = sport === 'basketbol';
     const name = isB ? PN.toFirstLast(rawName) : String(rawName || '');
     const key = norm(name);
     const bjkLogo = findLogoAny(sport, BJK);
+    // Beşiktaş kadrosunda yoksa doğrudan rakip oyuncu künyesine yönlendir
+    const inBjk = isB
+      ? (REFS.bPlayers || []).some(x => norm(PN.toFirstLast(x.name)) === key)
+      : (REFS.fPlayers || []).some(x => norm(x.name) === key);
+    if (!inBjk) {
+      const rivalHtml = rivalPlayerDrawerHtml(sport, name, hintTeam);
+      if (rivalHtml) return rivalHtml;
+    }
 
     if (!isB) {
       const F = D.futbol;
@@ -3544,6 +3823,83 @@
       <span class="kunye-match-stat">${badge(m.res, 'sm')}</span>
     </div>`).join('') : '<p class="dim small">Beşiktaş ile kayıtlı maç bulunamadı.</p>';
 
+    // Ev / Deplasman / Genel ayrımı (ücretsiz API fikstürlerinden hesaplanan splits)
+    const splitObj = findSplitRow(sport, isB ? 'E' : null, teamName);
+    let splitsHtml = '';
+    if (splitObj) {
+      const box = (lbl, b) => {
+        if (!b || !b.m) return '';
+        const diff = isB ? (b.diff ?? ((b.pf || 0) - (b.pa || 0))) : ((b.gf || 0) - (b.ga || 0));
+        return `<div class="split-card"><span class="eyebrow">${lbl}</span><b>${b.m} maç · ${b.w}G${!isB ? ' ' + b.d + 'B' : ''} ${b.l}M</b><small>${isB ? `${b.pf}–${b.pa}` : `${b.gf}–${b.ga}`} (${diff > 0 ? '+' + diff : diff})</small></div>`;
+      };
+      splitsHtml = `<div class="drawer-section"><p class="eyebrow">Genel / İç Saha / Deplasman${splitObj.form ? ' · Form: ' + esc(splitObj.form) : ''}</p><div class="split-grid">${box('Genel', splitObj.all)}${box('İç Saha', splitObj.home)}${box('Deplasman', splitObj.away)}</div></div>`;
+    }
+
+    // Takım gelişmiş istatistikleri
+    let teamAdvHtml = '';
+    if (!isB && D.ligf) {
+      let lt = null;
+      for (const k of ['sl', 'uel']) {
+        const L = D.ligf[k];
+        if (!L || !Array.isArray(L.teams)) continue;
+        lt = L.teams.find(t => norm(t.team) === key || (isSelf && isBJK(t.team)) || (key.length >= 5 && (norm(t.team).includes(key) || key.includes(norm(t.team)))));
+        if (lt) break;
+      }
+      if (lt && lt.sum) {
+        const s = lt.sum;
+        const items = [];
+        for (const [k, l] of [['xG', 'xG'], ['xGA', 'xGA'], ['xPuan', 'xPuan'], ['Şut', 'Şut'], ['İsabetli şut', 'İsabetli Şut'], ['Net fırsat', 'Net Fırsat'], ['Topa sahip %', 'Topa Sahip %'], ['Pas', 'Pas'], ['Koşu (km)', 'Koşu (km)']]) {
+          if (typeof s[k] === 'number') items.push(`<div><span>${esc(l)}</span><b>${/%/.test(k) && lt.m ? nf(s[k] / lt.m, 1) + '%' : (Number.isInteger(s[k]) ? int(s[k]) : nf(s[k], 1))}</b></div>`);
+        }
+        if (items.length) teamAdvHtml = `<div class="drawer-section"><p class="eyebrow">Takım Gelişmiş İstatistikleri</p><div class="bio-grid stats-drawer">${items.join('')}</div></div>`;
+      }
+    } else if (isB) {
+      const adv = findBasketTeamAdv(teamName);
+      if (adv) {
+        teamAdvHtml = `<div class="drawer-section"><p class="eyebrow">Gelişmiş Verimlilik (EuroLeague API v3)</p><div class="bio-grid stats-drawer">
+          <div><span>eFG %</span><b class="gold">${adv.efg != null ? nf(adv.efg, 1) + '%' : '—'}</b></div>
+          <div><span>TS %</span><b class="gold">${adv.ts != null ? nf(adv.ts, 1) + '%' : '—'}</b></div>
+          <div><span>OR %</span><b>${adv.orPct != null ? nf(adv.orPct, 1) + '%' : '—'}</b></div>
+          <div><span>DR %</span><b>${adv.drPct != null ? nf(adv.drPct, 1) + '%' : '—'}</b></div>
+          <div><span>REB %</span><b>${adv.rebPct != null ? nf(adv.rebPct, 1) + '%' : '—'}</b></div>
+          <div><span>AST / TO</span><b>${adv.astTo != null ? nf(adv.astTo, 2) : '—'}</b></div>
+          <div><span>AST %</span><b>${adv.astRatio != null ? nf(adv.astRatio, 1) + '%' : '—'}</b></div>
+          <div><span>TO %</span><b>${adv.toRatio != null ? nf(adv.toRatio, 1) + '%' : '—'}</b></div>
+        </div></div>`;
+      }
+    }
+
+    // Tam rakip kadrosu & oyuncu istatistikleri (her oyuncu tıklanabilir!)
+    let squadHtml = '';
+    const mTeam = tn => {
+      const k2 = norm(tn);
+      return k2 === key || (isSelf && isBJK(tn)) || (key.length >= 5 && (k2.includes(key) || key.includes(k2)));
+    };
+    if (!isB && D.apiF && Array.isArray(D.apiF.players)) {
+      const ps = D.apiF.players.filter(p => mTeam(p.team)).sort((a, b) => (b.g || 0) - (a.g || 0) || (b.m || 0) - (a.m || 0));
+      if (ps.length) {
+        squadHtml = `<div class="drawer-section"><p class="eyebrow">Kadro &amp; Oyuncu İstatistikleri (${ps.length})</p><div class="roster-box tall">${ps.slice(0, 40).map(p => `<div class="roster-row"><span class="roster-name entity-link" ${playerKeyAttr('futbol', p.name)} data-player-team="${esc(p.team || '')}">${esc(p.name)}</span><span class="roster-role">${p.pos ? esc(p.pos) + ' · ' : ''}${p.m || 0} maç · ${p.g || 0}G ${p.a || 0}A</span></div>`).join('')}</div></div>`;
+      }
+    } else if (isB) {
+      const seenP = new Set();
+      const ps = [];
+      for (const arr of [D.ligb && D.ligb.el && D.ligb.el._players, D.ligb && D.ligb.bsl && D.ligb.bsl._players, D.apiB && D.apiB.players]) {
+        if (!Array.isArray(arr)) continue;
+        for (const p of arr) {
+          if (!mTeam(p.team)) continue;
+          const nm = PN.toFirstLast(p.name);
+          const pk = norm(nm);
+          if (!pk || seenP.has(pk)) continue;
+          seenP.add(pk);
+          ps.push({ ...p, name: nm });
+        }
+      }
+      ps.sort((a, b) => (b.pts || 0) - (a.pts || 0));
+      if (ps.length) {
+        squadHtml = `<div class="drawer-section"><p class="eyebrow">Kadro &amp; Oyuncu İstatistikleri (${ps.length})</p><div class="roster-box tall">${ps.slice(0, 30).map(p => `<div class="roster-row"><span class="roster-name entity-link" ${playerKeyAttr('basketbol', p.name)} data-player-team="${esc(p.team || '')}">${esc(p.name)}</span><span class="roster-role">${p.m || 0} maç · ${nf(p.pts, 1)} sayı · ${nf(p.reb, 1)} rib · ${nf(p.ast, 1)} ast</span></div>`).join('')}</div></div>`;
+      }
+    }
+
     return `<div class="drawer-top">
       ${kunyeLogoEl(sport, teamName)}
       <div class="drawer-title">
@@ -3556,6 +3912,9 @@
       <button type="button" class="drawer-close" data-close-drawer aria-label="Kapat">×</button>
     </div>
     <div class="drawer-section"><p class="eyebrow">Lig Sıralaması</p><div class="comp-grid-wrap">${tablesHtml}</div></div>
+    ${splitsHtml}
+    ${teamAdvHtml}
+    ${squadHtml}
     <div class="drawer-section"><div class="drawer-head-row"><p class="eyebrow">${isSelf ? 'Son Beşiktaş Maçları' : 'Beşiktaş ile Maçlar'}</p><span class="small dim">Skora tıklayarak maç detayını açın</span></div><div class="kunye-match-list">${matchesHtml}</div></div>`;
   }
 
@@ -3564,7 +3923,7 @@
   function drawerContent() {
     const dr = state.drawer;
     if (!dr) return '';
-    if (dr.type === 'eplayer') return entityPlayerDrawerHtml(dr.sport, dr.name);
+    if (dr.type === 'eplayer') return entityPlayerDrawerHtml(dr.sport, dr.name, dr.team || '');
     if (dr.type === 'eteam') return entityTeamDrawerHtml(dr.sport, dr.team);
     if (dr.type === 'fplayer') return fPlayerDrawerHtml(dr.i);
     if (dr.type === 'bplayer') return bPlayerDrawerHtml(dr.i);
@@ -3847,6 +4206,12 @@
     if (t.closest('[data-h2h-close]') && (t.matches('[data-h2h-close]') || t.matches('.drawer-close'))) { closeH2H(); return; }
     const h2hSp = t.closest('[data-h2h-sport]');
     if (h2hSp) { openH2H(h2hSp.dataset.h2hSport); return; }
+    const ssf = t.closest('[data-stand-split-f]');
+    if (ssf) { state.standSplitF = ssf.dataset.standSplitF; render(); return; }
+    const ssb = t.closest('[data-stand-split-b]');
+    if (ssb) { state.standSplitB = ssb.dataset.standSplitB; render(); return; }
+    const sftt = t.closest('[data-sort-ftt]');
+    if (sftt) { const k = sftt.dataset.sortFtt; toggleSort(state.fTeamTableSort, k, k !== 'team'); const box = $('#ftt-region'); if (box) box.innerHTML = fTeamStatsTableRegion(); return; }
     const strSp = t.closest('[data-strend-sport]');
     if (strSp) { state.sTrendSport = strSp.dataset.strendSport; render(); return; }
     if (t.closest('[data-drawer-back]')) {
@@ -3885,7 +4250,7 @@
       const idx = raw.indexOf(':');
       const sp = idx > 0 ? raw.slice(0, idx) : 'futbol';
       const nm = idx > 0 ? raw.slice(idx + 1) : raw;
-      if (nm) openDrawer({ type: 'eplayer', sport: sp, name: nm }, !!state.drawer);
+      if (nm) openDrawer({ type: 'eplayer', sport: sp, name: nm, team: pKeyEl.dataset.playerTeam || '' }, !!state.drawer);
       return;
     }
     const tKeyEl = t.closest('[data-team-key]');
@@ -3933,6 +4298,9 @@
     else if (key === 'blMetric') { state.blMetric = val; render(); }
     else if (key === 'apiFLeague') { state.apiFLeague = val; state.apiFLimit = 100; updateSearchRegion('apiFPlayer'); }
     else if (key === 'apiBTeamMetric') { state.apiBTeamMetric = val; const box = $('#apib-team-bars'); if (box) box.innerHTML = apiBTeamBarsHtml(); }
+    else if (key === 'flLeaderMetric') { state.flLeaderMetric = val; const box = $('#fl-api-leaders'); if (box) box.innerHTML = fLeaguePlayersRegion(); }
+    else if (key === 'flLeaderTeam') { state.flLeaderTeam = val; const box = $('#fl-api-leaders'); if (box) box.innerHTML = fLeaguePlayersRegion(); }
+    else if (key === 'blLeaderTeam') { state.blLeaderTeam = val; render(); }
   });
 
   document.addEventListener('input', e => {
@@ -3941,6 +4309,8 @@
       if (hi.matches('[data-hmf-q]')) { state.hmF.q = hi.value; mountMatrixTable('futbol'); return; }
       if (hi.matches('[data-hmb-q]')) { state.hmB.q = hi.value; mountMatrixTable('basketbol'); return; }
       if (hi.matches('#cmdk-input')) { state.cmdkQ = hi.value; state.cmdkIdx = 0; renderCmdkList(); return; }
+      if (hi.matches('[data-fl-leader-q]')) { state.flLeaderQ = hi.value; const box = $('#fl-api-leaders'); if (box) { box.innerHTML = fLeaguePlayersRegion(); const n = box.querySelector('[data-fl-leader-q]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } return; }
+      if (hi.matches('[data-ftt-q]')) { state.fTeamTableQ = hi.value; const box = $('#ftt-region'); if (box) { box.innerHTML = fTeamStatsTableRegion(); const n = box.querySelector('[data-ftt-q]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } return; }
     }
     const inp = e.target && e.target.closest ? e.target.closest('[data-search]') : null;
     if (!inp) return;
