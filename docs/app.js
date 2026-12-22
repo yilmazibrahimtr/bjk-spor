@@ -1421,7 +1421,8 @@
       const mm = matchByNo.get(+g['S.N.']);
       const res = mm ? mm.res : null;
       if (dnp) {
-        return `<tr class="dnp-row"><td>${g['S.N.']}</td><td>${mm ? dayLabel(mm.date, false) : '—'}</td><td colspan="2" class="dim">${esc(g.TURNUVA || '')} · ${esc(g['RAKİP'] || '')}</td><td colspan="6" class="dim">DNP · süre almadı</td></tr>`;
+        const turn = String(g.TURNUVA || '').replace(/Regular Season\s*/i, '');
+        return `<tr class="dnp-row" title="DNP · süre almadı"><td>${g['S.N.']}</td><td>${mm ? dayLabel(mm.date, false) : '—'}</td><td class="small">${esc(turn)}</td><td><span class="team-cell sm-cell">${res ? badge(res, 'sm') : ''}${esc(g['RAKİP'] || '')}</span></td><td class="c"></td><td class="c">DNP</td>${'<td class="c">—</td>'.repeat(9)}</tr>`;
       }
       return `<tr><td>${g['S.N.']}</td><td>${mm ? dayLabel(mm.date, false) : '—'}</td><td class="small">${esc(String(g.TURNUVA || '').replace(/Regular Season\s*/i, ''))}</td><td><span class="team-cell sm-cell">${res ? badge(res, 'sm') : ''}${esc(g['RAKİP'] || '')}</span></td><td class="c">${g['İLK 5'] === 'Y' ? '★' : ''}</td><td class="c">${esc(g['Dakika'])}</td><td class="c"><b>${esc(g['Sayı'])}</b></td><td class="c">${g['2P İsabet']}/${g['2P Deneme']}</td><td class="c">${g['3P İsabet']}/${g['3P Deneme']}</td><td class="c">${g['FT İsabet']}/${g['FT Deneme']}</td><td class="c">${g['Total']}</td><td class="c">${g['AST']}</td><td class="c">${g['STL']}</td><td class="c">${g['Blocks F']}</td><td class="c"><b>${g['PIR']}</b></td></tr>`;
     }).join('');
