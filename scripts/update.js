@@ -386,6 +386,21 @@ function addFootballDetails(data) {
   }
   index.leagues = ligStatuses;
 
+  // BSL fikstür + puan durumu: API-Sports (yalnızca API_SPORTS_KEY varsa; 2–3 istek).
+  // daily-sync.yml zaten API_SPORTS_KEY'i ortam değişkeni olarak geçiriyor — workflow düzenlemesi gerekmez.
+  // Hata olsa da ana hattı durdurmaz; mevcut lig-basketbol.json korunur.
+  if (API_KEY) {
+    try {
+      const { syncBsl } = await import('./bsl-sync.mjs');
+      const bslSync = await syncBsl({ root: ROOT, outDir: OUT, apiKey: API_KEY, log });
+      if (bslSync.skipped) log('BSL API-Sports: atlandı (' + (bslSync.reason || 'anahtar yok') + ')');
+      else if (bslSync.ok) log(`BSL API-Sports: tamam — ${bslSync.finishedGames} oynanan, ${bslSync.upcoming} yaklaşan, puan durumu ${bslSync.standingsApplied ? 'güncel' : 'korundu'} (${bslSync.requests} istek, yazıldı=${bslSync.wrote})`);
+      else log('BSL API-Sports: hata — önceki veri korundu: ' + bslSync.error);
+    } catch (e) {
+      log('BSL API-Sports: atlandı — ' + e.message);
+    }
+  }
+
   // 2.62: önceki widget.json'daki yerel (img/) armalar korunur; yoksa Drive aktarımı
   // katalogu uzaktaki URL'lerle değiştirip çevrimdışı armaları kaybettiriyordu.
   const prevWidget = readJSON('widget.json') || {};

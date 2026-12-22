@@ -928,3 +928,35 @@ select:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:fo
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- v2.1: TAMGA hero deseni, gol trendi, BSL yaklaşan maç rozeti + taşma korumaları ---------- */
+.hero-pattern { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .55; }
+.hero-head, .hero-body { position: relative; z-index: 1; }
+.goal-trend { background: rgba(13, 14, 16, .38); border: 1px solid var(--line-2); border-radius: 16px; padding: 10px 14px; min-width: 0; }
+.gt-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.gt-col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.gt-bars { display: flex; align-items: flex-end; gap: 3px; height: 44px; }
+.gt-bars i { display: block; width: 9px; min-height: 3px; border-radius: 4px 4px 0 0; }
+.gt-gf { background: var(--gold-hi); }
+.gt-ga { background: var(--loss); }
+.gt-col small { font-size: .66rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+.gt-legend { display: flex; gap: 14px; margin-top: 6px; font-size: .66rem; color: var(--dim); }
+.gt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.gt-dot.gf { background: var(--gold-hi); }
+.gt-dot.ga { background: var(--loss); }
+.bsl-card { margin: 16px 0 0; overflow: hidden; }
+.bsl-badge { font-size: .68rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--gold-hi); background: var(--gold-soft); white-space: normal; text-align: right; overflow-wrap: anywhere; }
+.bsl-badge.ok { color: #A8DAD8; background: rgba(38, 123, 123, .18); border-color: rgba(58, 157, 157, .32); }
+.bsl-badge.warn { color: #E8B4A8; background: var(--loss-soft); border-color: rgba(200, 90, 74, .35); }
+.fx-opp b { overflow-wrap: anywhere; }
+.fx-meta span { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .gt-bars { height: 36px; }
+  .bsl-badge { text-align: left; }
+  .card-head { flex-wrap: wrap; }
+  .hero-pattern { opacity: .4; }
+}
+@media (min-width: 1600px) {
+  .scoreboard { gap: 20px; }
+  .hero-card { padding: 24px; }
+}

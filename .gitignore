@@ -1,3 +1,7 @@
 node_modules/
 .DS_Store
 *.log
+tools/.tbf-cache/
+tools/tbf-last-run.json
+__pycache__/
+*.pyc

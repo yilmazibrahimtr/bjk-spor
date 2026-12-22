@@ -662,6 +662,42 @@
     return map[n] || String(n || '');
   }
 
+  // Uzun resmî kulüp unvanlarını çekmecede sadeleştir (parantezli dernek/şirket ekleri ve kuyruklar).
+  function cleanClubName(name, team) {
+    let s = String(name || team || '').replace(/\s+/g, ' ').trim();
+    s = s.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/\s+(Spor Kulübü|Futbol Kulübü|Basketbol Kulübü|Kulübü|A\.Ş\.|S\.A\.D\.|S\.p\.A\.|e\.V\.|a\.s\.)$/i, '').trim();
+    if (team && s.length > String(team).length + 18) return String(team);
+    return s || String(team || '');
+  }
+
+  // Genel Bakış hero: yerel SVG TAMGA geometrik deseni (altın futbol / turkuaz basketbol, dış CDN yok).
+  function heroPattern(sport) {
+    const c = sport === 'futbol' ? '#C4A459' : '#267B7B';
+    return `<svg class="hero-pattern" aria-hidden="true" viewBox="0 0 640 360" preserveAspectRatio="xMaxYMid slice">
+      <defs><pattern id="tamga-${sport}" width="72" height="72" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <path d="M36 6 L66 36 L36 66 L6 36 Z" fill="none" stroke="${c}" stroke-opacity=".16"/>
+        <path d="M36 20 L52 36 L36 52 L20 36 Z" fill="none" stroke="${c}" stroke-opacity=".10"/>
+        <circle cx="36" cy="36" r="2.4" fill="${c}" fill-opacity=".22"/>
+      </pattern></defs>
+      <rect width="640" height="360" fill="url(#tamga-${sport})"/>
+      <path d="M470 300 L560 210 L650 300 L560 390 Z" fill="none" stroke="${c}" stroke-opacity=".20" stroke-width="1.4"/>
+      <path d="M505 300 L560 245 L615 300 L560 355 Z" fill="none" stroke="${c}" stroke-opacity=".13"/>
+    </svg>`;
+  }
+
+  // Futbol hero dikey denge: son 5 maç gol trendi (mini çubuklar).
+  function goalTrendHtml() {
+    const M = ((D.futbol && D.futbol.matches) || []).slice(-5);
+    if (!M.length) return '';
+    const max = Math.max(3, ...M.map(m => Math.max(+m.Atılan || 0, +m.Yenilen || 0)));
+    const bars = M.map(m => {
+      const gf = +m.Atılan || 0, ga = +m.Yenilen || 0;
+      return `<span class="gt-col" title="${esc(m.Rakip || '')} ${gf}–${ga}"><span class="gt-bars"><i class="gt-gf" style="height:${Math.round(gf / max * 100)}%"></i><i class="gt-ga" style="height:${Math.round(ga / max * 100)}%"></i></span><small>${gf}–${ga}</small></span>`;
+    }).join('');
+    return `<div class="goal-trend"><span class="eyebrow">Son 5 maç · gol trendi</span><div class="gt-row">${bars}</div><div class="gt-legend"><span><i class="gt-dot gf"></i>Atılan</span><span><i class="gt-dot ga"></i>Yenilen</span></div></div>`;
+  }
+
   function heroScoreboard(sport) {
     const w = D.widget && D.widget[sport];
     if (!w) return '';
@@ -699,6 +735,7 @@
       </div>` : '';
     const starHtml = side.star ? `<div class="hero-star"><span class="eyebrow">${esc(side.star.label)}</span><b>${esc(PN.toFirstLast(side.star.name))}</b><small>${esc(side.star.val)}</small></div>` : '';
     return `<article class="hero-card ${sport}">
+      ${heroPattern(sport)}
       <div class="hero-glow" aria-hidden="true"></div>
       <div class="hero-head">
         <span class="sport-emblem" aria-hidden="true">${isF ? '⚽' : '🏀'}</span>
@@ -712,6 +749,7 @@
         <div class="hero-main">
           ${nextHtml}
           ${lastHtml}
+          ${isF ? goalTrendHtml() : ''}
         </div>
         <aside class="hero-side">
           <div class="hero-ring">${donut(side.winRate, 'Galibiyet', color)}</div>
@@ -1486,6 +1524,8 @@
       <div class="sticky-filter"><div class="chips">${chip('all', 'Tümü')}${chip('EuroLeague', 'EuroLeague')}${chip('BSL', 'BSL')}</div><span class="small dim filter-count">${list.length} maç</span></div>
       <div class="match-list">${list.map(m => basketbolMatchItem(m, map)).join('') || '<div class="card"><p class="dim">Bu filtrede maç yok.</p></div>'}</div>
 
+      ${bslUpcomingStrip()}
+
       ${sectionTitle('Yaklaşan Maçlar & Tüm Fikstür', 'Drive Excel fikstür sayfası · 45 kayıt · EuroLeague &amp; BSL')}
       <div class="card">
         <div class="sticky-filter inner"><div class="chips">${fixChip('all', 'Tümü')}${fixChip('upcoming', 'Yaklaşan')}${fixChip('played', 'Oynanan')}${fixChip('EuroLeague', 'EuroLeague')}${fixChip('BSL', 'BSL')}</div></div>
@@ -1579,12 +1619,12 @@
     const playerStatTable = players.length ? `<div class="drawer-section"><span class="eyebrow">Sezon Oyuncu İstatistikleri · ${players.length} oyuncu</span>
         <div class="table-wrap box-scroll"><table class="box-table"><thead><tr><th class="sticky-col">Oyuncu</th><th>Maç</th><th>İlk 5</th><th>Dk</th><th>Sayı</th><th>Rib</th><th>Asist</th><th>Top Çalma</th><th>Blok</th><th>PIR</th><th>2S%</th><th>3S%</th><th>SA%</th></tr></thead><tbody>${players.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0)).map(p => `<tr><td class="sticky-col"><b>${esc(PN.toFirstLast(p.name))}</b></td><td>${p.m}</td><td>${p.gs}</td><td>${nf(p.min, 1)}</td><td><b>${nf(p.pts, 1)}</b></td><td>${nf(p.reb, 1)}</td><td>${nf(p.ast, 1)}</td><td>${nf(p.stl, 1)}</td><td>${nf(p.blk, 1)}</td><td><b>${nf(p.pir, 1)}</b></td><td>${p.p2a ? pctOf(p.p2m / p.p2a, 1) : '—'}</td><td>${p.p3a ? pctOf(p.p3m / p.p3a, 1) : '—'}</td><td>${p.fta ? pctOf(p.ftm / p.fta, 1) : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
     const facts = [
-      ['Kulüp', c.full], ['Şehir', c.city], ['Lig', c.league], ['Kuruluş', c.founded],
+      ['Kulüp', cleanClubName(c.full, c.team || team)], ['Şehir', c.city], ['Lig', c.league], ['Kuruluş', c.founded],
       [isF ? 'Stadyum' : 'Salon', c.venue], [isF ? 'Teknik direktör' : 'Başantrenör', c.coach],
     ].filter(([, v]) => v);
     return `<div class="drawer-top">
         <div class="drawer-photo">${crest(team, map, 'xl')}</div>
-        <div class="drawer-title"><span class="eyebrow">${isF ? 'Futbol Kulübü' : 'Basketbol Kulübü'} · ${esc(ligLabel(key))}</span><h2>${esc(c.full || c.team || team)}</h2><p class="drawer-sub">${esc(c.city || '')}${c.founded ? ' · ' + esc(c.founded) + ' kuruluş' : ''}</p></div>
+        <div class="drawer-title"><span class="eyebrow">${isF ? 'Futbol Kulübü' : 'Basketbol Kulübü'} · ${esc(ligLabel(key))}</span><h2>${esc(cleanClubName(c.full, c.team || team))}</h2><p class="drawer-sub">${esc(c.city || '')}${c.founded ? ' · ' + esc(c.founded) + ' kuruluş' : ''}</p></div>
         <button type="button" class="drawer-close" data-close-drawer aria-label="Kapat">×</button>
       </div>
       ${facts.length ? `<div class="drawer-section"><span class="eyebrow">Kulüp Künyesi</span><div class="bio-grid">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>` : ''}
@@ -1781,6 +1821,50 @@
       ${!arr.length ? '<p class="dim small empty-msg">Aramanızla eşleşen oyuncu yok.</p>' : ''}`;
   }
 
+  // Yaklaşan BSL maçları (lig-basketbol.json → bsl.upcoming; TBF yerel araç veya API-Sports senkronu)
+  function upcomingFixtureItem(u, map) {
+    const homeB = isBJK(u.home), bjk = homeB || isBJK(u.away);
+    const d = u.date ? toDate(u.date) : null;
+    const tm = d && !isDateOnly(u.date) ? timeOnly(u.date) : '';
+    const statusTxt = u.statusText || (u.status === 19 ? 'Tarih bekliyor' : 'Oynanmadı');
+    return `<div class="fixture-item upcoming">
+      <div class="fx-date"><b>${d ? dayLabel(u.date, false) : '—'}</b><span>${d ? (tm ? tm + ' KST' : 'saat yok') : 'tarih yok'}</span></div>
+      <div class="fx-main">
+        <div class="fx-top"><span class="badge teal-b sm">${esc(statusTxt)}</span><span class="fx-round">${esc(u.week || '')}</span>${bjk ? `<span class="fx-ha">${homeB ? '🏠 Ev' : '✈️ Deplasman'}</span>` : ''}</div>
+        <div class="fx-opp">${crest(u.home, map, 'sm')}<b>${esc(u.home)} <span class="dim">vs</span> ${esc(u.away)}</b></div>
+        ${(u.venue || u.city) ? `<div class="fx-meta">${u.venue ? `<span>📍 ${esc(u.venue)}</span>` : ''}${u.city ? `<span>${esc(u.city)}</span>` : ''}</div>` : ''}
+      </div>
+    </div>`;
+  }
+  function bslSyncBadge(L) {
+    const s = L && L.sync;
+    if (!s || !s.source) return '';
+    const src = s.source === 'api-sports' ? 'API-Sports' : (s.source === 'tbf-local' ? 'TBF yerel' : String(s.source));
+    const when = s.checked ? ` · ${dayTimeLabel(s.checked)}` : '';
+    return `<span class="bsl-badge ok">${esc(src)} · güncel${when}</span>`;
+  }
+  function bslUpcomingCard(L, map) {
+    const up = Array.isArray(L && L.upcoming) ? L.upcoming.filter(u => u && u.home && u.away) : [];
+    if (!up.length) return '';
+    const shown = up.slice(0, 24);
+    return `<div class="card bsl-card" style="margin-top:16px">
+      <div class="card-head"><h3>Yaklaşan BSL Maçları</h3><span class="sub">${up.length} maç · saatler KST</span>${bslSyncBadge(L)}</div>
+      <div class="fixture-list">${shown.map(u => upcomingFixtureItem(u, map)).join('')}</div>
+      ${up.length > shown.length ? `<p class="small dim tight">İlk ${shown.length} maç gösteriliyor · toplam ${up.length}</p>` : ''}
+    </div>`;
+  }
+  function bslUpcomingStrip() {
+    const L = D.ligb && D.ligb.bsl;
+    const up = (L && Array.isArray(L.upcoming) ? L.upcoming : []).filter(u => u && u.home && u.away);
+    if (!up.length) return '';
+    const now = Date.now();
+    const next = up.filter(u => !u.date || dateObj(u.date).getTime() >= now - 3 * 3600e3).slice(0, 4);
+    if (!next.length) return '';
+    const map = (D.widget && D.widget.logosB) || {};
+    return `${sectionTitle('Yaklaşan BSL Maçları', `fikstür · ${up.length} maç · saatler KST`)}
+      <div class="card"><div class="fixture-list">${next.map(u => upcomingFixtureItem(u, map)).join('')}</div></div>`;
+  }
+
   function renderBasketbolLigi() {
     const LB = D.ligb;
     if (!LB) return missingCard('lig-basketbol.json');
@@ -1835,6 +1919,8 @@
         <div class="card"><div class="card-head"><h3>Puan Durumu</h3><span class="sub">${standings.length} takım · ${L.games != null ? L.games + ' tamamlanan maç' : ''}</span></div>
           <div class="table-wrap"><table class="standings-tbl"><thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>M</th><th>G %</th><th>Attığı</th><th>Yediği</th><th>Averaj</th>${standings[0] && standings[0]['Puan'] != null ? '<th>P</th>' : ''}</tr></thead><tbody>${stBody}</tbody></table></div>
         </div>
+
+        ${key === 'bsl' ? bslUpcomingCard(L, map) : ''}
 
         <div class="grid grid-2" style="margin-top:16px; align-items:start">
           <div class="card">

@@ -58,6 +58,12 @@ index.json  ← sezon sayıları, kaynak durumları (status), hatalar, API kontr
   - Doğrulama (`verify-data.mjs`) başarısız olursa workflow `docs/data` ve `docs/img` değişikliklerini geri alır, kırmızıyla bitir ve hiçbir şey commit edilmez.
 - Her kaynağın son durumu (`updated`, `unchanged`, `kept-previous`, `error-kept-previous`, `error`) `docs/data/index.json` içindeki `sources`, `leagues` ve `api` alanlarında tutulur; sitedeki "Veri Durumu" kartı bunu gösterir.
 
+### BSL yaklaşan maçlar ve puan durumu
+
+- **API-Sports (`scripts/bsl-sync.mjs`):** `API_SPORTS_KEY` tanımlıysa günlük akış (`scripts/update.js`) içinden otomatik çalışır (2–3 istek; `BSL_LEAGUE_ID` ile 2). Türkiye BSL ligini bulur, tüm fikstürü (oynanan + yaklaşan) ve puan durumunu çeker; `docs/data/lig-basketbol.json` içindeki `bsl.upcoming`, `bsl.standings`, `bsl.games` ve `bsl.sync` alanlarını güvenle günceller. Hata, eksik anahtar veya kısa puan durumunda mevcut veri korunur. Elle: `API_SPORTS_KEY=... node scripts/bsl-sync.mjs [--dry-run]` (offline test: `node scripts/test-bsl-sync.mjs`).
+- **Yerel TBF (`tools/tbf_local_sync.py`, `tools/bsl-guncelle.bat`):** TBF'nin mobil uygulama API'sinden oyuncu/takım istatistikleri + puan durumu + yaklaşan maçları çeker; **Türkiye IP'si gerekir** (TBF yurt dışı IP'leri Cloudflare ile engeller). Windows'ta `.bat` dosyasına çift tıklanır; ayrıntılar `tools/README-BSL.md` (offline test: `python tools/test_tbf_local_sync.py`).
+- **“Yaklaşan BSL Maçları”** kartı `bsl.upcoming` doluysa Basketbol Ligleri → BSL sekmesinde ve Basketbol özetinde görünür; boşsa gizlenir.
+
 ## Yerel çalıştırma
 
 ```bash
