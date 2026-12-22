@@ -2412,3 +2412,80 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .cmdk-trigger .cmdk-lbl { display: none; }
   .cmdk-kbd { display: none; }
 }
+
+/* ---------- PR #4: Splits · Gelişmiş İstatistik · Veri Kapsamı · Inline Arama ---------- */
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.split-card {
+  background: var(--elevated);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.split-card .eyebrow { margin: 0; font-size: 10px; }
+.split-card b { font-size: 13px; color: var(--text); }
+.split-card small { font-size: 11px; color: var(--muted); }
+
+.coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cov-item {
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cov-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.cov-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.cov-badge.ok { background: rgba(38, 123, 123, .18); color: #7ed1d1; border-color: rgba(38, 123, 123, .45); }
+.cov-badge.teal { background: rgba(196, 164, 89, .14); color: var(--gold-bright); border-color: rgba(196, 164, 89, .4); }
+.cov-badge.warn { background: rgba(200, 90, 74, .18); color: #ea9a8f; border-color: rgba(200, 90, 74, .45); }
+
+.inline-search {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 7px 11px;
+  font-size: 12.5px;
+  min-width: 170px;
+  outline: none;
+}
+.inline-search:focus-visible {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(196, 164, 89, .22);
+}
+
+.sortable-tbl th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.sortable-tbl th.sortable.active { color: var(--gold-bright); }
+
+@media (max-width: 720px) {
+  .split-grid { grid-template-columns: 1fr; }
+  .coverage-grid { grid-template-columns: 1fr; }
+  .inline-search { width: 100%; min-width: 0; }
+}
