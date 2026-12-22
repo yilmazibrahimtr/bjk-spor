@@ -272,7 +272,8 @@
   function compGroupF(org) { return /süper lig/i.test(String(org || '')) ? 'SL' : 'AVR'; }
 
   function futbolMatchItem(m, map, F) {
-    const home = /iç/i.test(String(m.Saha || ''));
+    // "İç saha" / "Dış saha" — Türkçe büyük İ'nin küçültmesi sorun çıkarmasın diye norm ile karşılaştırılır
+    const home = norm(m.Saha).startsWith('ic');
     const score = home ? `${m.Atılan}–${m.Yenilen}` : `${m.Yenilen}–${m.Atılan}`;
     const bjkC = crest(BJK, map);
     const rivC = crest(m.Rakip, map);
