@@ -557,6 +557,9 @@ table.mini-table td, table.mini-table th { padding: 6px 8px; }
 .mini-table-block .eyebrow { margin-bottom: 6px; }
 .squad-table { font-size: .78rem; }
 .squad-table td, .squad-table th { padding: 7px 7px; }
+.squad-table .mini-bar { min-width: 58px; gap: 4px; }
+.squad-table .mini-bar-track { width: 24px; }
+.squad-table .mini-bar-v { font-size: .68rem; }
 .squad-table .team-cell { min-width: 110px; gap: 6px; }
 .squad-table .team-cell .nm { max-width: 150px; }
 .squad-table td:nth-child(2) { text-align: left; }
