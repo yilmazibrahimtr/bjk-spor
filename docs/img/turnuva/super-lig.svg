@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Trendyol Süper Lig">
+  <defs>
+    <linearGradient id="slBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E31E24"/>
+      <stop offset="100%" stop-color="#9E0B14"/>
+    </linearGradient>
+    <linearGradient id="slGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7E3A8"/>
+      <stop offset="100%" stop-color="#C4A459"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 4 L54 12 V31 C54 46 44 55 32 60 C20 55 10 46 10 31 V12 Z" fill="url(#slBg)" stroke="url(#slGold)" stroke-width="2.6"/>
+  <circle cx="32" cy="27" r="11" fill="#EAE4D7" opacity="0.18"/>
+  <polygon points="32,16 35.1,23.2 42.9,23.9 37,29 38.8,36.6 32,32.5 25.2,36.6 27,29 21.1,23.9 28.9,23.2" fill="#FFFFFF"/>
+  <rect x="17" y="42" width="30" height="4" rx="2" fill="url(#slGold)"/>
+  <text x="32" y="53" text-anchor="middle" font-family="system-ui,Arial,sans-serif" font-size="8.5" font-weight="800" fill="#FFFFFF" letter-spacing="1">SÜPER</text>
+</svg>
