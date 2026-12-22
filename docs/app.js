@@ -657,6 +657,11 @@
     return { n: 0, seq: [], g: 0, d: 0, l: 0, winRate: 0, tiles: [], star: null, record: '' };
   }
 
+  function prettyTeam(n) {
+    const map = { 'Goztepe': 'Göztepe', 'Fenerbahce Tarfin Istanbul': 'Fenerbahçe Tarfin İstanbul', 'FC Bayern Munich': 'Bayern Münih' };
+    return map[n] || String(n || '');
+  }
+
   function heroScoreboard(sport) {
     const w = D.widget && D.widget[sport];
     if (!w) return '';
@@ -670,8 +675,8 @@
     const color = isF ? 'gold' : 'teal';
     const bjkName = isF ? 'Beşiktaş' : 'Beşiktaş Fuzul İstanbul';
     const vs = next ? (next.home
-      ? `<span class="mu-team"><span class="mu-crest">${crest(BJK, map, 'lg')}</span><b>Beşiktaş</b></span><span class="mu-vs">vs</span><span class="mu-team"><b>${esc(next.rival)}</b><span class="mu-crest">${crest(next.rival, map, 'lg')}</span></span>`
-      : `<span class="mu-team"><span class="mu-crest">${crest(next.rival, map, 'lg')}</span><b>${esc(next.rival)}</b></span><span class="mu-vs">vs</span><span class="mu-team"><b>Beşiktaş</b><span class="mu-crest">${crest(BJK, map, 'lg')}</span></span>`) : '';
+      ? `<span class="mu-team"><span class="mu-crest">${crest(BJK, map, 'lg')}</span><b>Beşiktaş</b></span><span class="mu-vs">vs</span><span class="mu-team"><b>${esc(prettyTeam(next.rival))}</b><span class="mu-crest">${crest(next.rival, map, 'lg')}</span></span>`
+      : `<span class="mu-team"><span class="mu-crest">${crest(next.rival, map, 'lg')}</span><b>${esc(prettyTeam(next.rival))}</b></span><span class="mu-vs">vs</span><span class="mu-team"><b>Beşiktaş</b><span class="mu-crest">${crest(BJK, map, 'lg')}</span></span>`) : '';
     const nextHtml = next ? `<div class="next-panel">
         <div class="panel-head"><span class="eyebrow">Sıradaki maç</span><span class="mini-badges">${next.league ? `<span class="badge ghost sm">${esc(next.league)}</span>` : ''}${next.round ? `<span class="badge ghost sm">${esc(next.round)}</span>` : ''}</span></div>
         <div class="matchup">${vs}</div>
@@ -688,7 +693,7 @@
         <div class="last-match">
           <span class="last-team">${crest(BJK, map)}<b>Beşiktaş</b></span>
           <span class="last-score">${esc(scoreTxt)}</span>
-          <span class="last-team"><b>${esc(last.rival)}</b>${crest(last.rival, map)}</span>
+          <span class="last-team"><b>${esc(prettyTeam(last.rival))}</b>${crest(last.rival, map)}</span>
         </div>
         <div class="meta-row"><span>${dayLabel(last.date)}</span>${last.org ? `<span>${esc(last.org)}${last.round ? ' · ' + esc(last.round) : ''}</span>` : ''}<span>${last.home === false ? 'Deplasman' : 'Ev sahibi'}</span></div>
       </div>` : '';
@@ -806,7 +811,7 @@
     const rowHtml = r => `<tr class="${isBJK(r.team) ? 'bjk' : ''}"><td>${r.pos}</td><td><span class="team-cell">${crest(r.team, map, 'sm')}<span class="nm">${esc(r.team)}</span></span></td><td>${r.p ?? '—'}</td><td>${r.w ?? '—'}</td>${withPts ? `<td>${r.d ?? '—'}</td>` : ''}<td>${r.l ?? '—'}</td>${withPts ? `<td><b>${r.pts ?? '—'}</b></td>` : ''}</tr>`;
     const head = `<tr><th>#</th><th>Takım</th><th>O</th><th>G</th>${withPts ? '<th>B</th>' : ''}<th>M</th>${withPts ? '<th>P</th>' : ''}</tr>`;
     return `<div class="mini-table-block"><p class="eyebrow">${esc(table.name || '')}</p>
-      <div class="table-wrap"><table class="mini-table"><thead>${head}</thead><tbody>${show.map(rowHtml).join('')}${extra ? `<tr><td colspan="${withPts ? 7 : 6}" class="c dim">⋯</td></tr>${rowHtml(extra)}` : ''}</tbody></table></div></div>`;
+      <div class="table-wrap"><table class="mini-table standings-tbl"><thead>${head}</thead><tbody>${show.map(rowHtml).join('')}${extra ? `<tr><td colspan="${withPts ? 7 : 6}" class="c dim">⋯</td></tr>${rowHtml(extra)}` : ''}</tbody></table></div></div>`;
   }
 
   // ---------- ortak puan durumu tablosu ----------
@@ -824,7 +829,7 @@
         : `<td>${r.p ?? '—'}</td><td>${r.w ?? '—'}</td><td>${r.l ?? '—'}</td><td>${r.f ?? '—'}</td><td>${r.a ?? '—'}</td><td>${avStr}</td>`;
       return `<tr class="${isBJK(r.team) ? 'bjk' : ''}"><td>${r.pos ?? '—'}</td><td><span class="team-cell">${crest(r.team, map, 'sm')}<span class="nm">${esc(r.team)}</span></span></td>${mid}</tr>`;
     }).join('');
-    return `<div class="table-wrap"><table class="mini-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="mini-table standings-tbl"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
   }
 
   // ---------- FUTBOL ----------
@@ -1669,7 +1674,7 @@
       <div data-search-out="flig">${ligFSearchRegion()}</div>
       <div id="flig-rest" ${searching ? 'hidden' : ''}>
         <div class="card"><div class="card-head"><h3>Puan Durumu</h3><span class="sub">${teams.length} takım · ${esc(key === 'sl' ? 'Süper Lig' : 'UEFA Avrupa Ligi')}</span></div>
-          <div class="table-wrap"><table><thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>B</th><th>M</th><th>A</th><th>Y</th><th>AV</th><th>P</th><th class="c">Form</th></tr></thead><tbody>${standingBody}</tbody></table></div>
+          <div class="table-wrap"><table class="standings-tbl"><thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>B</th><th>M</th><th>A</th><th>Y</th><th>AV</th><th>P</th><th class="c">Form</th></tr></thead><tbody>${standingBody}</tbody></table></div>
         </div>
 
         <div class="grid grid-2" style="margin-top:16px; align-items:start">
@@ -1809,7 +1814,8 @@
     const pRows = players.filter(p => (p.m || 0) >= (isPctM ? 3 : 1)).map(p => ({ p, v: bPlayerMetricVal(p, bm) })).filter(x => x.v != null).sort((a, b) => b.v - a.v).slice(0, 15);
     const pLabel = (B_PLAYER_METRICS.find(m => m[0] === bm) || [bm, bm])[1];
     const shootTop = (k, label) => {
-      const rows = players.filter(p => (p.m || 0) >= 3 && +p[k + 'a'] >= 2).map(p => ({ p, v: bPlayerPct(p, k) })).filter(x => x.v != null).sort((a, b) => b.v - a.v).slice(0, 5);
+      const aKey = k === 'p2p' ? 'p2a' : k === 'p3p' ? 'p3a' : 'fta';
+      const rows = players.filter(p => (p.m || 0) >= 3 && +p[aKey] >= 2).map(p => ({ p, v: bPlayerPct(p, k) })).filter(x => x.v != null).sort((a, b) => b.v - a.v).slice(0, 5);
       return `<div class="shoot-top"><p class="eyebrow">${label}</p>${rows.map(({ p, v }, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm">${esc(PN.toFirstLast(p.name))} <small>${esc(p.team)} · ${p.m} maç</small></span><span class="val">${pctOf(v, 1)}</span></div>`).join('') || '<p class="dim small">—</p>'}</div>`;
     };
     const clubs = (L.clubs || []).slice().sort((a, b) => String(a.team).localeCompare(String(b.team), 'tr'));
@@ -1826,7 +1832,7 @@
       <div data-search-out="blig">${ligBSearchRegion()}</div>
       <div id="blig-rest" ${searching ? 'hidden' : ''}>
         <div class="card"><div class="card-head"><h3>Puan Durumu</h3><span class="sub">${standings.length} takım · ${L.games != null ? L.games + ' tamamlanan maç' : ''}</span></div>
-          <div class="table-wrap"><table><thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>M</th><th>G %</th><th>Attığı</th><th>Yediği</th><th>Averaj</th>${standings[0] && standings[0]['Puan'] != null ? '<th>P</th>' : ''}</tr></thead><tbody>${stBody}</tbody></table></div>
+          <div class="table-wrap"><table class="standings-tbl"><thead><tr><th>#</th><th>Takım</th><th>O</th><th>G</th><th>M</th><th>G %</th><th>Attığı</th><th>Yediği</th><th>Averaj</th>${standings[0] && standings[0]['Puan'] != null ? '<th>P</th>' : ''}</tr></thead><tbody>${stBody}</tbody></table></div>
         </div>
 
         <div class="grid grid-2" style="margin-top:16px; align-items:start">
@@ -1855,7 +1861,7 @@
           </div>
           <div class="card">
             <div class="card-head"><h3>Şut İsabeti Liderleri</h3><span class="sub">2 sayı · 3 sayı · serbest atış (en az 3 maç, 2 deneme)</span></div>
-            <div class="shoot-top-wrap">${shootTop('p2', '2 Sayı %')}${shootTop('p3', '3 Sayı %')}${shootTop('ft', 'Serbest Atış %')}</div>
+            <div class="shoot-top-wrap">${shootTop('p2p', '2 Sayı %')}${shootTop('p3p', '3 Sayı %')}${shootTop('ftp', 'Serbest Atış %')}</div>
           </div>
         </div>
 

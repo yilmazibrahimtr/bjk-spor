@@ -282,9 +282,11 @@ td, th, .val, .v, .m-score, .last-score, .donut-num, .cd-num, .shoot-v, .mini-ba
 .next-panel { background: rgba(13, 14, 16, .52); border: 1px solid var(--line-2); border-radius: 16px; padding: 13px 14px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .mini-badges { display: inline-flex; gap: 5px; flex-wrap: wrap; }
-.matchup { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
-.mu-team { display: inline-flex; align-items: center; gap: 9px; font-size: 1.05rem; min-width: 0; }
-.mu-team b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46%; }
+.matchup { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 8px; }
+.mu-team { display: flex; align-items: center; gap: 9px; font-size: 1rem; min-width: 0; }
+.mu-team:first-child { justify-content: flex-end; text-align: right; }
+.mu-team:last-child { justify-content: flex-start; text-align: left; }
+.mu-team b { font-weight: 800; white-space: normal; line-height: 1.16; overflow-wrap: anywhere; min-width: 0; }
 .mu-crest { display: inline-flex; }
 .mu-crest .crest { border-radius: 14px; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); background: rgba(234, 228, 215, .08); }
 .mu-vs { font-size: .68rem; color: var(--dim); font-weight: 800; text-transform: uppercase; letter-spacing: .12em; padding: 0 2px; }
@@ -539,7 +541,8 @@ tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: rgba(196, 164, 89, .07); }
 tr.starter td:nth-child(2) { color: var(--gold-hi); }
 tr.dnp-row td { opacity: .55; font-style: italic; }
-.team-cell { display: inline-flex; align-items: center; gap: 8px; min-width: 130px; font-weight: 600; }
+.team-cell { display: flex; justify-content: flex-start; align-items: center; gap: 8px; min-width: 130px; font-weight: 600; text-align: left; }
+.standings-tbl th:nth-child(2), .standings-tbl td:nth-child(2) { text-align: left; }
 .team-cell .nm { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .team-cell.sm-cell { min-width: 0; }
 th.sortable { cursor: pointer; user-select: none; }
@@ -552,6 +555,10 @@ table.mini-table td, table.mini-table th { padding: 6px 8px; }
 .mini-table-block { margin-bottom: 12px; }
 .mini-table-block:last-child { margin-bottom: 0; }
 .mini-table-block .eyebrow { margin-bottom: 6px; }
+.squad-table { font-size: .78rem; }
+.squad-table td, .squad-table th { padding: 7px 7px; }
+.squad-table .team-cell { min-width: 110px; gap: 6px; }
+.squad-table .team-cell .nm { max-width: 150px; }
 .squad-table td:nth-child(2) { text-align: left; }
 .squad-table th { text-align: center; }
 .squad-table th:nth-child(2) { text-align: left; }
@@ -807,7 +814,7 @@ select:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:fo
 .bio-grid b.gold, .bio-grid .gold b { color: var(--gold-hi); }
 .bio-grid small { font-size: .68rem; color: var(--dim); }
 .stats-drawer > div b { font-size: 1.05rem; }
-.comp-grid-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.comp-grid-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(262px, 1fr)); gap: 8px; }
 .comp-card { background: rgba(13, 14, 16, .48); border: 1px solid var(--line-2); border-radius: 12px; padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
 .comp-card.all { border-color: var(--line); background: linear-gradient(140deg, rgba(196, 164, 89, .13), rgba(13, 14, 16, .5)); }
 .comp-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
@@ -866,8 +873,8 @@ select:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:fo
   .hero-side { gap: 8px; }
   .hero-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-star { flex-direction: column; align-items: center; gap: 1px; }
-  .matchup { gap: 7px; }
-  .mu-team { font-size: .94rem; }
+  .matchup { gap: 6px; }
+  .mu-team { font-size: .86rem; gap: 6px; }
   .mu-crest .crest.lg { width: 34px; height: 34px; }
   .cd-box { min-width: 34px; padding: 3px 4px 2px; }
   .cd-num { font-size: .9rem; }
