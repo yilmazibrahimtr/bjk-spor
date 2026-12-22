@@ -1,0 +1,14 @@
+{
+  "files": [
+    { "id": "1wLT0lIDjKSKEaRqR71gc5T_p5C-l5YPU", "sport": "futbol", "season": "2026-27" },
+    { "id": "1EyP8S1Go6-NGl3i33mcweAOdxVsF5E_E", "sport": "basketbol", "season": "2026-27" }
+  ],
+  "leagues": {
+    "sl": "1ltLK7scA0f7AXSum-dwekACASwRZOdA_",
+    "uel": "1TuZTKRzs1VBHTpcD1Lp8sDL2v-BU79s-",
+    "el": "1gYLLRFt2m5W85S7O2dVx62M2SflTqvsZ",
+    "bsl": "1aKXSsEzbnUBtGyu2iTfKquGj4oKsuLZ8"
+  },
+  "not": "bjk-spor salt-okunur Google Drive Excel kaynak kimlikleri (bağlantıya sahip herkes okuyabilir). Hiçbir dosya buradan değiştirilmez, yalnızca indirilip okunur.",
+  "leaguesNot": "Lig istatistik dosyaları: sl=Süper Lig, uel=UEFA Avrupa Ligi, el=EuroLeague, bsl=Basketbol Süper Ligi"
+}
