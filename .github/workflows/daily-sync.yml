@@ -1,1 +1,61 @@
+name: Günlük veri güncellemesi (bjk-spor)
 
+on:
+  schedule:
+    # Her gün 07:00 KST (Kore saati) = önceki gün 22:00 UTC
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bjk-spor-daily-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Node 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Bağımlılıkları kur (jszip + sharp)
+        run: npm install --no-save --no-package-lock --no-audit --no-fund jszip@3.10.1 sharp@0.33.5
+
+      - name: Verileri güncelle (salt-okunur Drive Excel + canlı ESPN/EuroLeague)
+        env:
+          API_SPORTS_KEY: ${{ secrets.API_SPORTS_KEY }}
+        run: node scripts/update.js
+
+      - name: Verileri doğrula (sanity check)
+        id: verify
+        run: node scripts/verify-data.mjs
+
+      - name: Doğrulama başarısızsa değişiklikleri geri al
+        if: steps.verify.outcome == 'failure'
+        run: |
+          echo "::error title=Veri doğrulaması başarısız::Yeni veriler doğrulamadan geçmedi; yayındaki sağlam veri korunuyor."
+          git checkout -- docs/data docs/img
+          exit 1
+
+      - name: Değişiklik varsa kaydet ve yayınla
+        run: |
+          git config user.name "bjk-spor-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data docs/img
+          if git diff --cached --quiet; then
+            echo "Değişiklik yok — commit atılmadı."
+            exit 0
+          fi
+          git commit -m "veri: günlük güncelleme ($(TZ=Asia/Seoul date +%Y-%m-%d))"
+          git pull --rebase origin main
+          git push origin main
