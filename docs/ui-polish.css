@@ -1,0 +1,139 @@
+/* BJK Spor — Görsel Cila (feat/ui-tasarim-ve-cekmece)
+   TAMGA Obsidyen–Altın–Turkuaz paleti; styles.css üzerine ince katman.
+   Ağır dış CDN yok; resmi turnuva logolarına dokunulmaz. */
+:root{
+  --ui-bg:#0D0E10; --ui-surface:#17191D; --ui-surface-3:#20242A;
+  --ui-text:#EAE4D7; --ui-muted:#DED6C6; --ui-gold:#C4A459;
+  --ui-gold-hi:#D9BA6A; --ui-teal:#267B7B; --ui-loss:#C85A4A;
+  --ui-line:rgba(196,164,89,.28); --ui-line-soft:rgba(234,228,215,.10);
+  --ui-shadow:0 14px 34px rgba(0,0,0,.38),0 2px 8px rgba(0,0,0,.30);
+  --ui-shadow-hi:0 20px 46px rgba(0,0,0,.46),0 3px 10px rgba(0,0,0,.34);
+}
+/* Sayı hizalaması */
+table,.kpi,.mini-stat,.score,.m-score,.sync-pill,.tab,.chip,.q-pill,
+input[type="number"],time,.num{font-variant-numeric:tabular-nums lining-nums}
+/* Kart derinliği + altın ince çerçeve */
+.card{
+  background:linear-gradient(180deg,rgba(234,228,215,.025),transparent 42%),var(--ui-surface);
+  border:1px solid var(--ui-line-soft);
+  box-shadow:var(--ui-shadow),inset 0 1px 0 rgba(234,228,215,.05);
+}
+.card:hover{border-color:var(--ui-line);box-shadow:var(--ui-shadow-hi),inset 0 1px 0 rgba(217,186,106,.10)}
+.card-head h3{color:var(--ui-text);letter-spacing:.01em}
+.card-head .sub,.hint,.dim{color:var(--ui-muted)}
+/* Başlık vurgusu */
+.section-title h2{color:var(--ui-text)}
+.section-title .hint{color:var(--ui-muted)}
+/* Sekmeler: okunaklı, aktif altın */
+.tabs{gap:4px}
+.tab{min-height:44px;color:var(--ui-muted)}
+.tab:hover{color:var(--ui-text)}
+.tab.active{color:var(--ui-gold-hi)}
+.sub-tab,.chip,.q-pill{color:var(--ui-muted)}
+.chip.active{color:var(--ui-gold-hi);border-color:var(--ui-gold)}
+.sub-tab.active:not(.teal){color:var(--on-gold,#13120D)}
+/* Tablolar */
+table th{color:var(--ui-gold-hi);border-bottom:1px solid var(--ui-line)}
+table td{color:var(--ui-text)}
+tbody tr:hover td{background:rgba(196,164,89,.05)}
+/* Bağlantı / vurgu renkleri (kontrast >= 4.5:1 koyu zeminde) */
+a{color:var(--ui-gold-hi)}
+.loss,.neg{color:#E08A7A}
+.teal,.accent-teal{color:#7FC4C4}
+/* Net odak halkası */
+:focus-visible{outline:2px solid var(--ui-gold-hi);outline-offset:2px;border-radius:6px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,
+summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ui-gold-hi);outline-offset:2px}
+/* Görseller: taşma yok, logo oranı korunur */
+img{max-width:100%;height:auto}
+/* Mobil dokunma alanları >= 44px */
+@media (max-width:760px){
+  .tab,.chip,.q-pill,.sub-tab,button.cmdk-trigger,.pwa-install-btn{min-height:44px}
+  .chip,.q-pill{display:inline-flex;align-items:center}
+  .card{border-radius:14px}
+  body{overflow-x:hidden}
+}
+/* Azaltılmış hareket */
+@media (prefers-reduced-motion:reduce){
+  .card,.ui-drawer,.ui-drawer-backdrop{transition:none!important}
+}
+/* ---------- Sekme Çekmecesi ---------- */
+.ui-drawer-trigger{
+  display:inline-flex;align-items:center;gap:7px;min-height:44px;
+  padding:8px 13px;border-radius:999px;cursor:pointer;
+  background:var(--ui-surface-3);color:var(--ui-text);
+  border:1px solid var(--ui-line);font:inherit;font-weight:700;font-size:.82rem;
+}
+.ui-drawer-trigger:hover{border-color:var(--ui-gold);color:var(--ui-gold-hi)}
+.ui-drawer-backdrop{
+  position:fixed;inset:0;z-index:1200;background:rgba(6,7,8,.62);
+  opacity:0;pointer-events:none;transition:opacity .22s ease;
+  backdrop-filter:blur(2px);
+}
+.ui-drawer-backdrop.open{opacity:1;pointer-events:auto}
+.ui-drawer{
+  position:fixed;top:0;left:0;bottom:0;z-index:1201;
+  width:min(340px,88vw);display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#1B1E23,var(--ui-surface) 30%);
+  border-right:1px solid var(--ui-line);
+  box-shadow:24px 0 60px rgba(0,0,0,.55);
+  transform:translateX(-102%);transition:transform .26s ease;
+  color:var(--ui-text);
+}
+.ui-drawer.open{transform:translateX(0)}
+.ui-drawer-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:16px 16px 10px;border-bottom:1px solid var(--ui-line-soft);
+}
+.ui-drawer-head h2{font-size:1rem;margin:0;color:var(--ui-text)}
+.ui-drawer-head p{margin:2px 0 0;font-size:.74rem;color:var(--ui-muted)}
+.ui-drawer-close{
+  width:44px;height:44px;flex:0 0 auto;border-radius:12px;cursor:pointer;
+  background:var(--ui-surface-3);color:var(--ui-text);
+  border:1px solid var(--ui-line-soft);font-size:20px;line-height:1;
+}
+.ui-drawer-close:hover{border-color:var(--ui-gold);color:var(--ui-gold-hi)}
+.ui-drawer-search{padding:12px 16px 6px}
+.ui-drawer-search input{
+  width:100%;min-height:44px;box-sizing:border-box;padding:10px 12px;
+  border-radius:12px;border:1px solid var(--ui-line-soft);
+  background:var(--ui-bg);color:var(--ui-text);font:inherit;font-size:.9rem;
+}
+.ui-drawer-search input::placeholder{color:var(--ui-muted)}
+.ui-drawer-nav{overflow-y:auto;padding:6px 10px 18px;flex:1}
+.ui-drawer-group{margin-top:14px}
+.ui-drawer-group>h3{
+  margin:0 6px 6px;font-size:.7rem;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ui-gold);font-weight:800;
+}
+.ui-drawer-item{
+  display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;
+  min-height:48px;padding:9px 10px;margin:2px 0;border-radius:12px;
+  background:transparent;border:1px solid transparent;cursor:pointer;
+  color:var(--ui-text);font:inherit;text-align:left;
+}
+.ui-drawer-item:hover{background:rgba(196,164,89,.08);border-color:var(--ui-line-soft)}
+.ui-drawer-item.active{
+  background:rgba(196,164,89,.16);border-color:var(--ui-gold);
+  color:var(--ui-gold-hi);font-weight:800;
+}
+.ui-drawer-item .ui-ico{flex:0 0 auto;width:22px;text-align:center;font-size:15px}
+.ui-drawer-item .ui-lbl{flex:1;min-width:0}
+.ui-drawer-item .ui-lbl b{display:block;font-size:.9rem;font-weight:700}
+.ui-drawer-item .ui-lbl small{display:block;font-size:.74rem;color:var(--ui-muted);margin-top:1px}
+.ui-drawer-item.active .ui-lbl small{color:var(--ui-muted)}
+.ui-drawer-empty{padding:18px 8px;color:var(--ui-muted);font-size:.88rem}
+.ui-drawer-foot{
+  padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--ui-line-soft);
+  font-size:.74rem;color:var(--ui-muted);
+}
+.ui-drawer-foot kbd{
+  background:var(--ui-surface-3);border:1px solid var(--ui-line-soft);
+  border-bottom-width:2px;border-radius:5px;padding:1px 5px;
+  font-family:inherit;color:var(--ui-text);
+}
+body.ui-drawer-locked{overflow:hidden}
+@media (min-width:761px){
+  .ui-drawer{width:360px}
+}
