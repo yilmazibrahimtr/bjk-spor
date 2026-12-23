@@ -1,0 +1,393 @@
+/* BJK Spor — Hareket & Mikro-etkileşim katmanı (feat/gecis-animasyon-ve-ux)
+ * TAMGA Obsidyen–Altın–Turkuaz paleti:
+ *   Zemin #0D0E10 · Yüzey #17191D · Yükseltilmiş #20242A
+ *   Altın #C4A459 · Vurgu #D9BA6A · Turkuaz #267B7B · Metin #EAE4D7
+ * Yalnızca GPU dostu `transform` ve `opacity` animasyonları; dış CDN yok.
+ * Saf ilerlemeli iyileştirme: motion.js yüklenmezse arayüz olduğu gibi çalışır. */
+
+/* ---------- 1. Sekme / panel giriş geçişi ---------- */
+@keyframes bjmViewFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes bjmPanelFadeUp {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* app.js'in eklediği .view-enter sınıfını daha yumuşak bir sadeleşmeye çevir;
+   kayan kısım aşağıdaki kademeli çocuk animasyonunda kalır. */
+.view-enter {
+  animation: bjmViewFade .26s ease both;
+}
+#view.bjm-panel-enter > * {
+  animation: bjmPanelFadeUp .34s cubic-bezier(.22, .61, .36, 1) backwards;
+  animation-delay: calc(var(--bjm-i, 0) * 32ms);
+}
+
+/* ---------- 2. Çekmece (drawer) açılma / kapanma akışı ---------- */
+@keyframes bjmFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bjmFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes bjmDrawerIn {
+  from { transform: translateX(46px); opacity: .15; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes bjmDrawerOut {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(46px); opacity: 0; }
+}
+@keyframes bjmModalIn {
+  from { transform: translateY(10px) scale(.97); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes bjmModalOut {
+  from { transform: translateY(0) scale(1); opacity: 1; }
+  to { transform: translateY(8px) scale(.98); opacity: 0; }
+}
+@keyframes bjmCmdkIn {
+  from { transform: translateY(-10px) scale(.98); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* Temel durumda eski ani animasyonları kapat; açılış/kapanışı motion.js
+   #drawer-root / #h2h-root / #team-h2h-root / #cmdk-root üzerinde
+   .bjm-opening / .bjm-closing sınıflarıyla yönetir. */
+#drawer-root .drawer,
+#drawer-root .drawer-backdrop,
+#h2h-root .h2h-backdrop,
+#team-h2h-root .h2h-backdrop {
+  animation: none;
+}
+
+#drawer-root.bjm-opening .drawer {
+  animation: bjmDrawerIn .36s cubic-bezier(.22, 1, .36, 1) both;
+}
+#drawer-root.bjm-opening .drawer-backdrop {
+  animation: bjmFadeIn .24s ease both;
+}
+#drawer-root.bjm-closing .drawer {
+  animation: bjmDrawerOut .2s cubic-bezier(.4, 0, 1, 1) both;
+}
+#drawer-root.bjm-closing .drawer-backdrop {
+  animation: bjmFadeOut .2s ease both;
+}
+
+#h2h-root.bjm-opening .h2h-backdrop,
+#team-h2h-root.bjm-opening .h2h-backdrop {
+  animation: bjmFadeIn .22s ease both;
+}
+#h2h-root.bjm-opening .h2h-modal,
+#team-h2h-root.bjm-opening .h2h-modal {
+  animation: bjmModalIn .3s cubic-bezier(.22, 1, .36, 1) both;
+}
+#h2h-root.bjm-closing .h2h-backdrop,
+#team-h2h-root.bjm-closing .h2h-backdrop {
+  animation: bjmFadeOut .18s ease both;
+}
+#h2h-root.bjm-closing .h2h-modal,
+#team-h2h-root.bjm-closing .h2h-modal {
+  animation: bjmModalOut .18s cubic-bezier(.4, 0, 1, 1) both;
+}
+
+#cmdk-root.bjm-opening .cmdk-backdrop {
+  animation: bjmFadeIn .2s ease both;
+}
+#cmdk-root.bjm-opening .cmdk-box {
+  animation: bjmCmdkIn .26s cubic-bezier(.22, 1, .36, 1) both;
+}
+#cmdk-root.bjm-closing .cmdk-backdrop {
+  animation: bjmFadeOut .16s ease both;
+}
+#cmdk-root.bjm-closing .cmdk-box {
+  animation: bjmModalOut .16s cubic-bezier(.4, 0, 1, 1) both;
+}
+
+/* Kapanma animasyonu sırasında tekrar tıklamayı engelle */
+#drawer-root.bjm-closing,
+#h2h-root.bjm-closing,
+#team-h2h-root.bjm-closing,
+#cmdk-root.bjm-closing {
+  pointer-events: none;
+}
+
+/* ---------- 3. Kart hover kalkışı (yalnız işaretçili cihazlar) ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .card {
+    transition: border-color .18s ease, box-shadow .18s ease, transform .22s cubic-bezier(.22, 1, .36, 1);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* ---------- 4. H2H & Maç Merkezi çubuk dolum animasyonları ---------- */
+@keyframes bjmBarGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.h2h-fill-l { transform-origin: right center; }
+.h2h-fill-r,
+.mc-bar-l,
+.mc-bar-r,
+.bar-fill,
+.sb-fill,
+.shoot-fill,
+.mini-bar-fill,
+.rating-bar span,
+.pa-axis-bar i,
+.venue-bar span,
+.ht-bar span {
+  transform-origin: left center;
+}
+.h2h-fill-l,
+.h2h-fill-r,
+.mc-bar-l,
+.mc-bar-r,
+.bar-fill,
+.sb-fill,
+.shoot-fill,
+.mini-bar-fill,
+.rating-bar span,
+.pa-axis-bar i,
+.venue-bar span,
+.ht-bar span {
+  animation: bjmBarGrow .62s cubic-bezier(.22, 1, .36, 1) backwards;
+}
+/* Satırlarda hafif kademeli dolum */
+.bar-list .bar-row:nth-child(2) .bar-fill,
+.h2h-bars .h2h-row:nth-child(2) .h2h-fill-l,
+.h2h-bars .h2h-row:nth-child(2) .h2h-fill-r { animation-delay: 40ms; }
+.bar-list .bar-row:nth-child(3) .bar-fill,
+.h2h-bars .h2h-row:nth-child(3) .h2h-fill-l,
+.h2h-bars .h2h-row:nth-child(3) .h2h-fill-r { animation-delay: 80ms; }
+.bar-list .bar-row:nth-child(4) .bar-fill,
+.h2h-bars .h2h-row:nth-child(4) .h2h-fill-l,
+.h2h-bars .h2h-row:nth-child(4) .h2h-fill-r { animation-delay: 120ms; }
+.bar-list .bar-row:nth-child(5) .bar-fill,
+.h2h-bars .h2h-row:nth-child(5) .h2h-fill-l,
+.h2h-bars .h2h-row:nth-child(5) .h2h-fill-r { animation-delay: 160ms; }
+.bar-list .bar-row:nth-child(n+6) .bar-fill,
+.h2h-bars .h2h-row:nth-child(n+6) .h2h-fill-l,
+.h2h-bars .h2h-row:nth-child(n+6) .h2h-fill-r { animation-delay: 200ms; }
+
+/* ---------- 5. Kaydırmada kompaktlaşan üst şerit (.is-scrolled — motion.js) ---------- */
+.masthead {
+  transition: border-color .25s ease, box-shadow .25s ease, background-color .25s ease;
+}
+#masthead .topbar {
+  transform-origin: top center;
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+}
+#masthead.is-scrolled .topbar {
+  transform: translateY(-1px) scale(.985);
+}
+#masthead .brand-crest {
+  transition: transform .3s cubic-bezier(.22, 1, .36, 1);
+}
+#masthead.is-scrolled .brand-crest {
+  transform: scale(.88);
+}
+#masthead .brand-text p {
+  transition: opacity .25s ease;
+}
+#masthead.is-scrolled .brand-text p {
+  opacity: .45;
+}
+#masthead.is-scrolled {
+  border-bottom-color: rgba(196, 164, 89, .34);
+}
+
+/* ---------- 6. Kaydırmada yumuşak kart belirişi (motion.js + IntersectionObserver) ---------- */
+@keyframes bjmRevealIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.bjm-reveal {
+  opacity: 0;
+  transform: translateY(10px);
+}
+.bjm-reveal.is-in {
+  animation: bjmRevealIn .5s cubic-bezier(.22, .61, .36, 1) both;
+  animation-delay: calc(var(--bjm-i, 0) * 55ms);
+}
+
+/* ---------- 7. Yüzen "↑ Yukarı Çık" düğmesi (mevcut #back-to-top güçlendirmesi) ---------- */
+.back-to-top.bjm-backtop {
+  width: auto;
+  height: auto;
+  min-height: 42px;
+  padding: 0 15px 0 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 164, 89, .5);
+  background: linear-gradient(180deg, rgba(32, 36, 42, .96), rgba(23, 25, 29, .96));
+  color: var(--gold-hi, #D9BA6A);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(217, 186, 106, .06);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  opacity: 0;
+  transform: translateY(10px) scale(.94);
+  pointer-events: none;
+  transition: opacity .24s ease, transform .28s cubic-bezier(.22, 1, .36, 1),
+    background .18s ease, border-color .18s ease, color .18s ease;
+}
+.back-to-top.bjm-backtop svg { display: none; }
+.back-to-top.bjm-backtop .bjm-btt-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.back-to-top.bjm-backtop.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.back-to-top.bjm-backtop.is-visible:hover {
+  background: linear-gradient(180deg, rgba(196, 164, 89, .24), rgba(32, 36, 42, .96));
+  border-color: var(--gold-hi, #D9BA6A);
+  color: #F1DFA8;
+  transform: translateY(-2px) scale(1);
+}
+.back-to-top.bjm-backtop:active {
+  transform: translateY(0) scale(.97);
+}
+@media (max-width: 640px) {
+  .back-to-top.bjm-backtop {
+    right: 12px;
+    bottom: 14px;
+    min-height: 38px;
+    padding: 0 12px 0 11px;
+    font-size: 12px;
+  }
+}
+
+/* ---------- 8. Alt bildirim (toast) ---------- */
+.bjm-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 130;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(92vw, 470px);
+  padding: 9px 16px 9px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(32, 36, 42, .97), rgba(13, 14, 16, .97));
+  border: 1px solid rgba(196, 164, 89, .45);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(38, 123, 123, .18),
+    0 0 24px rgba(196, 164, 89, .12);
+  color: var(--text, #EAE4D7);
+  font-size: 12.8px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  transform: translate(-50%, 16px) scale(.97);
+  pointer-events: none;
+  transition: opacity .26s ease, transform .3s cubic-bezier(.22, 1, .36, 1);
+  will-change: opacity, transform;
+}
+.bjm-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.bjm-toast-ico {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(38, 123, 123, .28);
+  border: 1px solid rgba(58, 157, 157, .45);
+  color: #8CE0D8;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+.bjm-toast-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .bjm-toast {
+    bottom: 16px;
+    font-size: 12px;
+    padding: 8px 14px 8px 9px;
+  }
+}
+
+/* Yazdırma: bildirim ve yüzen düğme kâğıda çıkmasın */
+@media print {
+  .bjm-toast,
+  .back-to-top.bjm-backtop {
+    display: none !important;
+  }
+}
+
+/* ---------- 9. Hareket azaltma tercihi ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .view-enter,
+  #view.bjm-panel-enter > *,
+  #drawer-root.bjm-opening .drawer,
+  #drawer-root.bjm-opening .drawer-backdrop,
+  #drawer-root.bjm-closing .drawer,
+  #drawer-root.bjm-closing .drawer-backdrop,
+  #h2h-root.bjm-opening .h2h-backdrop,
+  #h2h-root.bjm-opening .h2h-modal,
+  #h2h-root.bjm-closing .h2h-backdrop,
+  #h2h-root.bjm-closing .h2h-modal,
+  #team-h2h-root.bjm-opening .h2h-backdrop,
+  #team-h2h-root.bjm-opening .h2h-modal,
+  #team-h2h-root.bjm-closing .h2h-backdrop,
+  #team-h2h-root.bjm-closing .h2h-modal,
+  #cmdk-root.bjm-opening .cmdk-backdrop,
+  #cmdk-root.bjm-opening .cmdk-box,
+  #cmdk-root.bjm-closing .cmdk-backdrop,
+  #cmdk-root.bjm-closing .cmdk-box,
+  .h2h-fill-l, .h2h-fill-r,
+  .mc-bar-l, .mc-bar-r,
+  .bar-fill, .sb-fill, .shoot-fill, .mini-bar-fill, .rating-bar span,
+  .pa-axis-bar i, .venue-bar span, .ht-bar span,
+  .bjm-reveal, .bjm-reveal.is-in {
+    animation: none !important;
+    transition: none !important;
+  }
+  .bjm-reveal,
+  .bjm-reveal.is-in {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .card,
+  .card:hover {
+    transition: none !important;
+    transform: none !important;
+  }
+  .masthead,
+  #masthead .topbar,
+  #masthead .brand-crest,
+  #masthead .brand-text p {
+    transition: none !important;
+    transform: none !important;
+  }
+  .back-to-top.bjm-backtop,
+  .back-to-top.bjm-backtop.is-visible,
+  .back-to-top.bjm-backtop.is-visible:hover,
+  .back-to-top.bjm-backtop:active {
+    transition: none !important;
+    transform: none !important;
+  }
+  .back-to-top.bjm-backtop.is-visible {
+    opacity: 1 !important;
+  }
+  .bjm-toast {
+    transition: none !important;
+  }
+}
