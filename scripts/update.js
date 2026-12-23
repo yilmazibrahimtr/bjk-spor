@@ -442,6 +442,80 @@ function addFootballDetails(data) {
     return { season: d.season, results: widgetResults(d, 8), next: nextMatches(apiOut[sp]), tables: tablesOf(d, apiOut[sp]), leaders: leaderBoards(d) };
   };
   const widget = { futbol: block('futbol'), basketbol: block('basketbol'), logos, logosB };
+  // PR #13: Geriye dönük uyumlu isteğe bağlı widget zenginleştirme alanları (eski alanlara dokunulmaz).
+  try {
+    const _isBjk = s => /\bbesiktas\b/.test(norm(s || ''));
+    const _findSplit = (list, name) => {
+      if (!Array.isArray(list)) return null;
+      if (_isBjk(name)) return list.find(r => _isBjk(r.team)) || null;
+      const k = norm(name || '');
+      return k ? (list.find(r => norm(r.team) === k || norm(r.team).includes(k) || k.includes(norm(r.team))) || null) : null;
+    };
+    const _pickBjk = s => s ? { home: s.home || null, away: s.away || null, form: s.form || '' } : null;
+    const fSplits = (apiOut.futbol && apiOut.futbol.splits) || {};
+    const bSplits = (apiOut.basketbol && apiOut.basketbol.splits) || {};
+    const splitsOut = {};
+    const sfSL = _pickBjk(_findSplit(fSplits['tur.1'], 'Besiktas'));
+    const sfEL = _pickBjk(_findSplit(fSplits['uefa.europa'], 'Besiktas'));
+    const sbEL = _pickBjk(_findSplit(bSplits.E, 'Besiktas'));
+    if (sfSL || sfEL) splitsOut.futbol = Object.assign({}, sfSL ? { 'tur.1': sfSL } : {}, sfEL ? { 'uefa.europa': sfEL } : {});
+    if (sbEL) splitsOut.basketbol = { E: sbEL };
+    if (Object.keys(splitsOut).length) widget.splits = splitsOut;
+
+    const _mkBrief = (sp, nxList, spMap) => {
+      const nx = Array.isArray(nxList) && nxList[0];
+      if (!nx || !nx.rival) return null;
+      const lgKey = sp === 'basketbol' ? 'E' : (/avrupa/i.test(nx.league || '') ? 'uefa.europa' : 'tur.1');
+      const rSp = _findSplit(spMap[lgKey], nx.rival);
+      return {
+        rival: nx.rival,
+        league: nx.league || '',
+        date: nx.date || '',
+        home: nx.home !== false,
+        rivalForm: rSp ? (rSp.form || '') : '',
+        rivalHome: rSp && rSp.home ? rSp.home : null,
+        rivalAway: rSp && rSp.away ? rSp.away : null,
+      };
+    };
+    const bf = _mkBrief('futbol', widget.futbol && widget.futbol.next, fSplits);
+    const bb = _mkBrief('basketbol', widget.basketbol && widget.basketbol.next, bSplits);
+    if (bf || bb) widget.nextBriefing = Object.assign({}, bf ? { futbol: bf } : {}, bb ? { basketbol: bb } : {});
+
+    const bAdv = (apiOut.basketbol && Array.isArray(apiOut.basketbol.teamAdvanced)) ? apiOut.basketbol.teamAdvanced.find(t => _isBjk(t.team)) : null;
+    if (bAdv) {
+      widget.euroleagueV3 = {
+        m: bAdv.m ?? null,
+        efg: bAdv.efg ?? null,
+        ts: bAdv.ts ?? null,
+        orPct: bAdv.orPct ?? null,
+        drPct: bAdv.drPct ?? null,
+        rebPct: bAdv.rebPct ?? null,
+        astTo: bAdv.astTo ?? null,
+        toRatio: bAdv.toRatio ?? null,
+      };
+    }
+
+    const ins = {};
+    const fd = current.futbol;
+    if (fd && Array.isArray(fd.matches) && fd.matches.length) {
+      const fg = fd.matches.filter(m => _isBjk(m['İlk gol']));
+      if (fg.length) {
+        const w = fg.filter(m => m['Sonuç'] === 'G').length;
+        ins.futbol = `İlk golü attığı ${fg.length} maçta %${Math.round((w / fg.length) * 100)} galibiyet (${w}G/${fg.length}M).`;
+      }
+    }
+    const bd = current.basketbol;
+    if (bd && Array.isArray(bd.matches) && bd.matches.length) {
+      const lowTo = bd.matches.filter(m => m.team && Number(m.team['Top kaybı']) <= 12);
+      if (lowTo.length) {
+        const w = lowTo.filter(m => m.res === 'G').length;
+        ins.basketbol = `≤12 top kaybı yaptığı ${lowTo.length} maçta %${Math.round((w / lowTo.length) * 100)} galibiyet (${w}G/${lowTo.length}M).`;
+      }
+    }
+    if (Object.keys(ins).length) widget.insights = ins;
+  } catch (e) {
+    log('widget zenginleştirme atlandı:', e.message);
+  }
   widget.updated = new Date().toISOString();
   writeIfChanged('widget.json', widget);
   // Temizlik: yalnızca son çıktılarda (widget + güncel sezon dosyaları) geçen yerel PNG'ler kalsın
