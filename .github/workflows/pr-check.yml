@@ -1,0 +1,38 @@
+name: PR Check
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax check JavaScript files
+        run: |
+          node --check docs/app.js && \
+          node --check docs/player-names.js && \
+          node --check docs/sw.js && \
+          node --check scripts/free.js && \
+          node --check scripts/verify-data.mjs
+
+      - name: Validate manifest.json
+        run: node -e "JSON.parse(require('fs').readFileSync('docs/manifest.json','utf8'))"
+
+      - name: Verify data and local assets
+        run: node scripts/verify-data.mjs

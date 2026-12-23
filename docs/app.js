@@ -4826,6 +4826,59 @@
     countdownTimer = setInterval(updateCountdowns, 1000);
   }
 
+  // ---------- PR #6: PWA (Service Worker · Çevrimdışı Mod · Kurulum Önerisi) ----------
+  function initPwa() {
+    const offlineEl = $('#offline-pill');
+    const syncOffline = () => {
+      if (offlineEl) offlineEl.hidden = navigator.onLine !== false;
+    };
+    window.addEventListener('online', syncOffline);
+    window.addEventListener('offline', syncOffline);
+    syncOffline();
+
+    // Service Worker yalnızca https: veya localhost altında kaydedilir (file:// üzerinde hata üretmez).
+    const proto = location.protocol;
+    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if ('serviceWorker' in navigator && (proto === 'https:' || (proto === 'http:' && isLocal))) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => { /* sessiz fallback */ });
+      });
+    }
+
+    // Opsiyonel, kapatılabilir "Uygulamayı Kur" düğmesi
+    let deferredPrompt = null;
+    const wrap = $('#pwa-install-wrap');
+    const installBtn = $('#pwa-install-btn');
+    const dismissBtn = $('#pwa-install-dismiss');
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (wrap) wrap.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      if (wrap) wrap.hidden = true;
+    });
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        try {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+        } catch (err) { /* yok say */ }
+        deferredPrompt = null;
+        if (wrap) wrap.hidden = true;
+      });
+    }
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', () => {
+        deferredPrompt = null;
+        if (wrap) wrap.hidden = true;
+      });
+    }
+  }
+  initPwa();
+
   boot().catch(err => {
     const view = $('#view');
     if (view) view.innerHTML = `<div class="card warn-card"><h3>Veriler yüklenemedi</h3><p class="small">${esc(err && err.message)}</p></div>`;
