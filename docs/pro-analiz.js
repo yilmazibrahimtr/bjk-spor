@@ -304,9 +304,13 @@
     const valid = (series || []).filter(s => s && Array.isArray(s.axes) && s.axes.length >= 3);
     if (!valid.length) return '';
     const size = opts.size || 276;
-    const cx = size / 2;
-    const cy = size / 2;
-    const R = size * 0.34;
+    const padX = Math.round(size * 0.18);
+    const padY = 6;
+    const vw = size + padX * 2;
+    const vh = size + padY * 2;
+    const cx = vw / 2;
+    const cy = vh / 2;
+    const R = size * 0.32;
     const n = valid[0].axes.length;
     const angleAt = i => (-Math.PI / 2) + (i * 2 * Math.PI) / n;
     const pt = (r, i) => [cx + r * Math.cos(angleAt(i)), cy + r * Math.sin(angleAt(i))];
@@ -318,7 +322,7 @@
 
     const spokes = valid[0].axes.map((ax, i) => {
       const [x, y] = pt(R, i);
-      const [lx, ly] = pt(R + 22, i);
+      const [lx, ly] = pt(R + 18, i);
       const anchor = Math.abs(lx - cx) < 10 ? 'middle' : lx > cx ? 'start' : 'end';
       const dy = ly < cy - 12 ? '-2' : ly > cy + 12 ? '9' : '4';
       return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(234,228,215,.12)" stroke-width="0.8"/>
@@ -341,7 +345,7 @@
       return `<polygon points="${d}" fill="${col.fill}" stroke="${col.stroke}" stroke-width="2" stroke-linejoin="round"/>${dots}`;
     }).join('');
 
-    return `<svg class="pa-radar-svg" viewBox="0 0 ${size} ${size}" role="img" aria-label="Oyuncu yetenek radarı">
+    return `<svg class="pa-radar-svg" viewBox="0 0 ${vw} ${vh}" role="img" aria-label="Oyuncu yetenek radarı">
       ${rings}${spokes}${polys}
     </svg>`;
   }
