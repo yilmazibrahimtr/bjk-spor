@@ -1088,6 +1088,7 @@
     // 3b. Otomatik İçgörüler Şeridi & Etkileşimli Sezon Trend Grafiği
     html.push(autoInsightsStrip());
     html.push(seasonTrendCard());
+    if (window.ProAnaliz) html.push(window.ProAnaliz.renderCorrelationPanelHtml(D));
 
     // 4. Skorboard Hero Kartları
     html.push(`<div class="section-title"><h2>Sezon Panosu</h2><span class="hint">2026–27 · canlı geri sayım · form ve kümülatif karneler</span></div>`);
@@ -3306,6 +3307,7 @@
           <button type="button" class="q-pill" data-team-h2h-open="${sp}" data-team-h2h-rival="${esc(nx.rival)}">⚔ BJK vs. Rakip</button>
           <button type="button" class="q-pill" ${teamKeyAttr(sp, nx.rival)}>Rakip Künyesi →</button>
           <button type="button" class="q-pill teal" data-h2h-open="${sp}">Oyuncu Kıyasla</button>
+          <button type="button" class="q-pill" data-briefing-open="${sp}" data-briefing-rival="${esc(nx.rival)}">📋 Maç Öncesi Brifing</button>
         </div>
       </div>
       <div class="md-team">
@@ -3468,12 +3470,36 @@
     }
     return (REFS.fPlayers || []).map(p => ({ name: p.name, photo: p.photo || '', p })).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   }
-  function h2hMetrics(sport, entry) {
+  function h2hMetrics(sport, entry, mode = 'avg') {
     if (!entry) return [];
     const p = entry.p;
+    const PA = window.ProAnaliz;
     if (sport === 'basketbol') {
       const s = p._stats || {};
       const pts = (p.games || []).map(g => +g['Sayı']).filter(v => Number.isFinite(v));
+      const agg = PA ? PA.aggregateBasketPlayers(D).find(x => norm(x.name) === norm(entry.name)) : null;
+      const totMin = agg ? agg.min : 0;
+      const gCnt = (agg ? agg.m : (s.m || s.games || 0)) || 0;
+      if (mode === 'rate' && PA && totMin > 0 && agg) {
+        return [
+          { k: 'Sayı / 40 dk', l: PA.per40(agg.pts, totMin) || 0, fmt: v => nf(v, 1) },
+          { k: 'Ribaund / 40 dk', l: PA.per40(agg.reb, totMin) || 0, fmt: v => nf(v, 1) },
+          { k: 'Asist / 40 dk', l: PA.per40(agg.ast, totMin) || 0, fmt: v => nf(v, 1) },
+          { k: 'PIR / 40 dk', l: PA.per40(agg.pir, totMin) || 0, fmt: v => nf(v, 1) },
+          { k: 'TS %', l: agg.ts || 0, fmt: v => v ? nf(v, 1) + '%' : '—' },
+          { k: 'Toplam Dakika', l: totMin, fmt: v => int(v) + "'" },
+        ];
+      }
+      if (mode === 'total' && agg) {
+        return [
+          { k: 'Oynanan Maç', l: gCnt, fmt: v => int(v) },
+          { k: 'Toplam Sayı', l: agg.pts, fmt: v => int(v) },
+          { k: 'Toplam Ribaund', l: agg.reb, fmt: v => int(v) },
+          { k: 'Toplam Asist', l: agg.ast, fmt: v => int(v) },
+          { k: 'Toplam PIR', l: agg.pir, fmt: v => int(v) },
+          { k: 'Toplam Dakika', l: totMin, fmt: v => int(v) + "'" },
+        ];
+      }
       return [
         { k: 'Oynanan Maç', l: s.m || s.games || 0, fmt: v => int(v) },
         { k: 'Sayı Ort.', l: s.avgPts || 0, fmt: v => nf(v, 1) },
@@ -3484,9 +3510,31 @@
       ];
     }
     const c = (p.comp && p.comp.all) || {};
+    const dk = +c.dk || 0;
+    const aggF = PA ? PA.aggregateFootballPlayers(D).find(x => norm(x.name) === norm(entry.name)) : null;
+    if (mode === 'rate' && PA && dk > 0) {
+      return [
+        { k: 'Gol / 90 dk', l: PA.per90(c.g || 0, dk) || 0, fmt: v => nf(v, 2) },
+        { k: 'Asist / 90 dk', l: PA.per90(c.a || 0, dk) || 0, fmt: v => nf(v, 2) },
+        { k: 'xG / 90 dk', l: aggF ? (PA.per90(aggF.xg, aggF.min) || 0) : 0, fmt: v => nf(v, 2) },
+        { k: 'Pas İsabeti %', l: (aggF && aggF.passPct) || 0, fmt: v => v ? nf(v, 1) + '%' : '—' },
+        { k: 'Ort. Puan', l: c.ort || 0, fmt: v => v ? nf(v, 2) : '—' },
+        { k: 'Dakika', l: dk, fmt: v => int(v) + "'" },
+      ];
+    }
+    if (mode === 'total') {
+      return [
+        { k: 'Oynanan Maç', l: c.m || 0, fmt: v => int(v) },
+        { k: 'Dakika', l: dk, fmt: v => int(v) + "'" },
+        { k: 'Toplam Gol', l: c.g || 0, fmt: v => int(v) },
+        { k: 'Toplam Asist', l: c.a || 0, fmt: v => int(v) },
+        { k: 'Toplam xG', l: aggF ? aggF.xg : 0, fmt: v => nf(v, 2) },
+        { k: 'Piyasa Değeri (€M)', l: p.value ? (+p.value / 1e6) : 0, fmt: v => v ? nf(v, 1) : '—' },
+      ];
+    }
     return [
       { k: 'Oynanan Maç', l: c.m || 0, fmt: v => int(v) },
-      { k: 'Dakika', l: c.dk || 0, fmt: v => int(v) + "'" },
+      { k: 'Dakika', l: dk, fmt: v => int(v) + "'" },
       { k: 'Gol', l: c.g || 0, fmt: v => int(v) },
       { k: 'Asist', l: c.a || 0, fmt: v => int(v) },
       { k: 'Ort. Puan', l: c.ort || 0, fmt: v => v ? nf(v, 2) : '—' },
@@ -3499,7 +3547,7 @@
     if (list.length < 2) return;
     const a = nameA && list.find(x => norm(x.name) === norm(nameA)) ? list.find(x => norm(x.name) === norm(nameA)).name : list[0].name;
     const b = (list.find(x => norm(x.name) !== norm(a)) || list[1]).name;
-    state.h2h = { sport: sp, a, b };
+    state.h2h = { sport: sp, a, b, mode: "rate" };
     renderH2H();
   }
   function closeH2H() {
@@ -3510,12 +3558,21 @@
   function renderH2H() {
     const root = $('#h2h-root');
     if (!root || !state.h2h) return;
-    const { sport, a, b } = state.h2h;
+    const { sport, a, b, mode = 'rate' } = state.h2h;
     const list = h2hPlayerList(sport);
     const ea = list.find(x => x.name === a) || list[0];
     const eb = list.find(x => x.name === b) || list[1];
-    const ma = h2hMetrics(sport, ea);
-    const mb = h2hMetrics(sport, eb);
+    const ma = h2hMetrics(sport, ea, mode);
+    const mb = h2hMetrics(sport, eb, mode);
+    const PA = window.ProAnaliz;
+    const rA = PA ? (sport === 'basketbol' ? PA.computeBasketRadar(ea && ea.name, D) : PA.computeFootballRadar(ea && ea.name, D)) : null;
+    const rB = PA ? (sport === 'basketbol' ? PA.computeBasketRadar(eb && eb.name, D) : PA.computeFootballRadar(eb && eb.name, D)) : null;
+    const radarOverlay = (PA && rA && rB) ? `<div class="pa-h2h-radar-box">${PA.radarSvg([rA, rB], { size: 248 })}<div class="pa-h2h-legend"><span><i style="background:#D9BA6A"></i>${esc(ea.name)}</span><span><i style="background:#3A9D9D"></i>${esc(eb.name)}</span></div></div>` : '';
+    const modeBar = `<div class="pa-norm-bar" style="justify-content:center;margin:6px 0 10px">
+      <button type="button" class="chip sm ${mode === 'total' ? 'active' : ''}" data-h2h-mode="total">Toplam</button>
+      <button type="button" class="chip sm ${mode === 'avg' ? 'active' : ''}" data-h2h-mode="avg">Maç Başı</button>
+      <button type="button" class="chip sm ${mode === 'rate' ? 'active' : ''}" data-h2h-mode="rate">${sport === 'basketbol' ? '40 dk' : '90 dk'}</button>
+    </div>`;
     const opts = sel => list.map(x => `<option value="${esc(x.name)}"${x.name === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
     const bars = ma.map((r, i) => {
       const lv = +r.l || 0, rv = +(mb[i] ? mb[i].l : 0) || 0;
@@ -3545,6 +3602,7 @@
           <span class="md-vs h2h-vs">VS</span>
           <div class="h2h-side">${kunyePhotoEl(eb.name, eb.photo, true)}<select class="h2h-select" data-h2h-sel="b" aria-label="2. Oyuncu">${opts(eb.name)}</select></div>
         </div>
+        ${modeBar}${radarOverlay}
         <div class="h2h-bars">${bars}</div>
       </div>
     </div>`;
@@ -4320,6 +4378,7 @@ ${(() => {
         if (!groups.length) return '';
         return `<div class="drawer-section"><p class="eyebrow">Sezonluk Gelişmiş Metrikler</p><div class="p39-groups">${groups.map(([gt, items]) => `<div class="p39-group"><span class="p39-title">${esc(gt)}</span><div class="bio-grid stats-drawer">${items.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`).join('')}</div></div>`;
       })()}
+      ${(() => { const PA = window.ProAnaliz; const rd = PA ? PA.computeFootballRadar(name, D) : null; return rd ? `<div class="drawer-section">${PA.renderRadarCardHtml(rd)}</div>` : ''; })()}
       ${ratings.length >= 2 ? `<div class="drawer-section"><div class="kunye-spark-box"><div><span class="eyebrow">Form Trendi (Maç Puanları)</span><div class="small dim">${ratings.length} puanlanmış maç · son maç sağda</div></div>${hmSparklineSvg(ratings, 5.5, 9.0, 'futbol')}</div></div>` : ''}
       ${bioRows.length ? `<div class="drawer-section"><p class="eyebrow">Kimlik &amp; Sözleşme</p><div class="bio-grid">${bioRows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div></div>` : ''}
       <div class="drawer-section"><div class="drawer-head-row"><p class="eyebrow">Son Maçlar</p><span class="small dim">Rakibe veya skora tıklayın</span></div><div class="kunye-match-list">${recentHtml}</div></div>`;
@@ -4389,6 +4448,7 @@ ${(() => {
         <div><span>En Yüksek Sayı</span><b>${hiPts != null ? int(hiPts) : '—'}</b></div>
       </div>
     </div>
+    ${(() => { const PA = window.ProAnaliz; const rd = PA ? PA.computeBasketRadar(name, D) : null; return rd ? `<div class="drawer-section">${PA.renderRadarCardHtml(rd)}</div>` : ''; })()}
     ${ptsArr.length >= 2 ? `<div class="drawer-section"><div class="kunye-spark-box"><div><span class="eyebrow">Form Trendi (Sayı)</span><div class="small dim">${ptsArr.length} maç · son maç sağda</div></div>${hmSparklineSvg(ptsArr, 0, 26, 'basketbol')}</div></div>` : ''}
     ${bioRows.length ? `<div class="drawer-section"><p class="eyebrow">Oyuncu Bilgileri</p><div class="bio-grid">${bioRows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div></div>` : ''}
     <div class="drawer-section"><div class="drawer-head-row"><p class="eyebrow">Son Maçlar</p><span class="small dim">Rakibe veya skora tıklayın</span></div><div class="kunye-match-list">${recentHtml}</div></div>`;
@@ -4544,6 +4604,7 @@ ${(() => {
   function drawerContent() {
     const dr = state.drawer;
     if (!dr) return '';
+    if (dr.type === 'briefing') return window.ProAnaliz ? window.ProAnaliz.renderPreMatchBriefingHtml(D, dr.sport, dr.rival) : '';
     if (dr.type === 'match') return matchCenterDrawerHtml(dr.sport, dr.key);
     if (dr.type === 'eplayer') return entityPlayerDrawerHtml(dr.sport, dr.name, dr.team || '');
     if (dr.type === 'eteam') return entityTeamDrawerHtml(dr.sport, dr.team);
@@ -4815,6 +4876,10 @@ ${(() => {
     const h2hOp = t.closest('[data-h2h-open]');
     if (h2hOp) { closeDrawer(); openH2H(h2hOp.dataset.h2hOpen, h2hOp.dataset.h2hName || ''); return; }
     if (t.closest('[data-h2h-close]') && (t.matches('[data-h2h-close]') || t.matches('.drawer-close'))) { closeH2H(); return; }
+    const brOp = t.closest('[data-briefing-open]');
+    if (brOp) { openDrawer({ type: 'briefing', sport: brOp.dataset.briefingOpen, rival: brOp.dataset.briefingRival || '' }); return; }
+    const h2hMd = t.closest('[data-h2h-mode]');
+    if (h2hMd && state.h2h) { state.h2h.mode = h2hMd.dataset.h2hMode; renderH2H(); return; }
     const h2hSp = t.closest('[data-h2h-sport]');
     if (h2hSp) { openH2H(h2hSp.dataset.h2hSport); return; }
     const th2hOp = t.closest('[data-team-h2h-open]');

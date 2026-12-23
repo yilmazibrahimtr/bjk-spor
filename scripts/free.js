@@ -375,4 +375,55 @@ async function espnMatchSummary(eventId, timeoutMs = 15000) {
   return { id: 'e' + cleanId, venue: (r.gameInfo && r.gameInfo.venue && r.gameInfo.venue.fullName) || '', attendance: r.gameInfo && r.gameInfo.attendance || null, stats, events, status: (comp.status && comp.status.type && comp.status.type.description) || '' };
 }
 
-module.exports = { espnFootball, euroleague, computeSoccerSplits, computeBasketSplits, espnMatchSummary };
+// Opsiyonel ek alan çıkarıcı (PR #8): ESPN takım özeti istatistiklerinden pas%, orta%, müdahale, şut ve kartları ayırır.
+function espnExtractTeamMetrics(summary) {
+  if (!summary || !Array.isArray(summary.stats)) return [];
+  const pickStat = (list, re) => {
+    const f = (list || []).find(s => re.test(String(s.k || s.label || '')));
+    return f ? f.v : null;
+  };
+  return summary.stats.map(t => ({
+    team: t.team || '',
+    homeAway: t.homeAway || '',
+    passPct: pickStat(t.stats, /pass.*pct|passPct/i),
+    crossPct: pickStat(t.stats, /cross/i),
+    tackles: pickStat(t.stats, /tackle/i),
+    shots: pickStat(t.stats, /totalShots|shots/i),
+    shotsOnTarget: pickStat(t.stats, /shotsOnTarget/i),
+    yellowCards: pickStat(t.stats, /yellowCards/i),
+    redCards: pickStat(t.stats, /redCards/i),
+  }));
+}
+
+// Opsiyonel ek alan çıkarıcı (PR #8): EuroLeague maç kutusundan çeyrek skorları, 2S/3S/SA verimi ve momentum özeti.
+async function euroleagueGameBreakdown(seasonLabel, gameCode, timeoutMs = 15000) {
+  const y = +String(seasonLabel || '').slice(0, 4);
+  const code = Number(gameCode);
+  if (!y || !Number.isFinite(code)) return null;
+  try {
+    const r = await getJSON(`${EL}/E${y}/games/${code}/stats`, timeoutMs);
+    const local = (r && r.local) || {};
+    const road = (r && r.road) || {};
+    const shoot = side => {
+      const tot = (side && side.total) || {};
+      const pct = (m, a) => (a > 0 ? Math.round((m / a) * 1000) / 10 : null);
+      return {
+        p2Pct: pct(num(tot.fieldGoalsMade2) || 0, num(tot.fieldGoalsAttempted2) || 0),
+        p3Pct: pct(num(tot.fieldGoalsMade3) || 0, num(tot.fieldGoalsAttempted3) || 0),
+        ftPct: pct(num(tot.freeThrowsMade) || 0, num(tot.freeThrowsAttempted) || 0),
+      };
+    };
+    const qtr = side => (side && Array.isArray(side.partials)) ? side.partials.map(x => num(x)) : [];
+    return {
+      gameCode: code,
+      homeQuarters: qtr(local),
+      awayQuarters: qtr(road),
+      homeShooting: shoot(local),
+      awayShooting: shoot(road),
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+module.exports = { espnFootball, euroleague, computeSoccerSplits, computeBasketSplits, espnMatchSummary, espnExtractTeamMetrics, euroleagueGameBreakdown };
