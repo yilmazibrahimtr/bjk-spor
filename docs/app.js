@@ -32,7 +32,9 @@
     tab: 'genel',
     fSubTab: 'overview',
     bSubTab: 'overview',
-    hmF: { comp: 'all', pos: 'all', sort: 'avg', scope: 'squad', q: '' },
+    hmF: { comp: 'all', pos: 'all', sort: 'avg', scope: 'squad', metric: 'rating', q: '' },
+    mcfTab: 'ozet',
+    mcfSort: { key: 'rating', dir: -1 },
     hmB: { comp: 'all', pos: 'all', sort: 'avg', metric: 'pts', q: '' },
     cacheUsed: [],
     ligF: 'sl', ligB: 'el',
@@ -1519,9 +1521,64 @@
     if (/CENTER|C\b|PIVOT|\(5\)/.test(p)) return 'C';
     return 'OTHER';
   }
+  // ---------- PR #7: Futbol 39 Metrik Tanımları ----------
+  const HMF_METRICS = [
+    { id: 'rating', label: 'Puan', key: 'Maç puanı (kaynağa göre)', kind: 'rating', dec: 1, agg: 'avg', sumLabel: 'Ort.', leg: ['8.0+', '7.0–7.9', '6.5–6.9', '<6.5'], min: 5.5, max: 9.0 },
+    { id: 'passPct', label: 'Pas %', key: 'Pas isabeti (%)', numKey: 'İsabetli Pas', denKey: 'Toplam pas', kind: 'pct', dec: 0, agg: 'avg', sumLabel: 'Ort.', leg: ['80%+', '60–79%', '40–59%', '<40%'], min: 0, max: 100 },
+    { id: 'longPct', label: 'Uzun Pas %', key: 'Uzun pas isabeti (%)', numKey: 'İsabetli uzun pas', denKey: 'Uzun pas sayısı', kind: 'pct', dec: 0, agg: 'avg', sumLabel: 'Ort.', leg: ['80%+', '60–79%', '40–59%', '<40%'], min: 0, max: 100 },
+    { id: 'crossPct', label: 'Orta %', key: 'Orta isabeti (%)', numKey: 'İsabetli orta', denKey: 'Orta sayısı', kind: 'pct', dec: 0, agg: 'avg', sumLabel: 'Ort.', leg: ['80%+', '60–79%', '40–59%', '<40%'], min: 0, max: 100 },
+    { id: 'groundPct', label: 'Zemin Müc. %', key: 'Zemin mücadelesi kazanma (%)', numKey: 'Kazanılan zemin mücadelesi', denKey: 'Toplam zemin mücadelesi', kind: 'pct', dec: 0, agg: 'avg', sumLabel: 'Ort.', leg: ['80%+', '60–79%', '40–59%', '<40%'], min: 0, max: 100 },
+    { id: 'airPct', label: 'Hava %', key: 'Hava topu kazanma (%)', numKey: 'Kazanılan hava topu', denKey: 'Toplam hava mücadelesi', kind: 'pct', dec: 0, agg: 'avg', sumLabel: 'Ort.', leg: ['80%+', '60–79%', '40–59%', '<40%'], min: 0, max: 100 },
+    { id: 'tackle', label: 'Müdahale', key: 'Top çalma müdahalesi', kind: 'num', dec: 0, agg: 'sum', sumLabel: 'Top.', leg: ['4+', '2–3', '1', '0'], min: 0, max: 6, thr: [4, 2, 1] },
+    { id: 'inter', label: 'Pas Arası', key: 'Pas Arası', kind: 'num', dec: 0, agg: 'sum', sumLabel: 'Top.', leg: ['4+', '2–3', '1', '0'], min: 0, max: 5, thr: [4, 2, 1] },
+    { id: 'recov', label: 'Top Kazanma', key: 'Top kazanma', kind: 'num', dec: 0, agg: 'sum', sumLabel: 'Top.', leg: ['8+', '5–7', '2–4', '0–1'], min: 0, max: 12, thr: [8, 5, 2] },
+    { id: 'xg', label: 'xG', key: 'Gol Beklentisi (xG)', kind: 'dec', dec: 2, agg: 'sum', sumLabel: 'Top.', leg: ['0.60+', '0.30–0.59', '0.10–0.29', '<0.10'], min: 0, max: 1.0, thr: [0.6, 0.3, 0.1] },
+    { id: 'xa', label: 'xA', key: 'Asist Beklentisi (xA)', kind: 'dec', dec: 2, agg: 'sum', sumLabel: 'Top.', leg: ['0.40+', '0.20–0.39', '0.05–0.19', '<0.05'], min: 0, max: 0.7, thr: [0.4, 0.2, 0.05] },
+    { id: 'dist', label: 'Koşu km', key: 'Koşu Mesafesi (km)', kind: 'dec', dec: 1, agg: 'avg', sumLabel: 'Ort.', leg: ['11.0+', '9.0–10.9', '6.0–8.9', '<6.0'], min: 0, max: 13, thr: [11, 9, 6] },
+    { id: 'spd', label: 'Maks Hız', key: 'Maksimum Hız (km/sa)', kind: 'dec', dec: 1, agg: 'max', sumLabel: 'Rekor', leg: ['33.0+', '31.0–32.9', '28.0–30.9', '<28.0'], min: 22, max: 36, thr: [33, 31, 28] },
+  ];
+  function hmfMeta(id) {
+    return HMF_METRICS.find(m => m.id === id) || HMF_METRICS[0];
+  }
+  function hmfValOf(s, meta) {
+    if (!s || !meta) return null;
+    if (meta.kind === 'pct') {
+      const den = s[meta.denKey];
+      const num = s[meta.numKey];
+      if (den != null && Number.isFinite(+den) && +den > 0 && num != null && Number.isFinite(+num)) {
+        return (+num / +den) * 100;
+      }
+      const raw = s[meta.key];
+      if (raw != null && raw !== '' && Number.isFinite(+raw)) {
+        return +raw <= 1 ? +raw * 100 : +raw;
+      }
+      return null;
+    }
+    const raw = s[meta.key];
+    return raw != null && raw !== '' && Number.isFinite(+raw) ? +raw : null;
+  }
+  function hmfFmt(val, meta) {
+    if (val == null || !Number.isFinite(val)) return '—';
+    if (meta.kind === 'pct') return Math.round(val) + '%';
+    if (meta.kind === 'num') return int(val);
+    return nf(val, meta.dec ?? 1);
+  }
   function hmColorClass(val, sport, metric) {
     if (val == null || !Number.isFinite(val)) return 'hm-c-dnp';
     if (sport === 'futbol') {
+      const meta = hmfMeta(metric);
+      if (meta.kind === 'pct') {
+        if (val >= 80) return 'hm-c-elite';
+        if (val >= 60) return 'hm-c-good';
+        if (val >= 40) return 'hm-c-mid';
+        return 'hm-c-low';
+      }
+      if (meta.thr) {
+        if (val >= meta.thr[0]) return 'hm-c-elite';
+        if (val >= meta.thr[1]) return 'hm-c-good';
+        if (val >= meta.thr[2]) return 'hm-c-mid';
+        return 'hm-c-low';
+      }
       if (val >= 8.0) return 'hm-c-elite';
       if (val >= 7.0) return 'hm-c-good';
       if (val >= 6.5) return 'hm-c-mid';
@@ -1600,19 +1657,34 @@
           });
         }
         const s = dp.s || {};
+        const meta = hmfMeta(cfg.metric);
+        const val = hmfValOf(s, meta);
+        const numV = (meta.numKey && s[meta.numKey] != null && Number.isFinite(+s[meta.numKey])) ? +s[meta.numKey] : null;
+        const denV = (meta.denKey && s[meta.denKey] != null && Number.isFinite(+s[meta.denKey])) ? +s[meta.denKey] : null;
         const rawRating = s['Maç puanı (kaynağa göre)'];
         const rating = rawRating != null && rawRating !== '' && Number.isFinite(+rawRating) ? +rawRating : null;
         const mins = s['Dakika'] != null && s['Dakika'] !== '' && Number.isFinite(+s['Dakika']) ? +s['Dakika'] : null;
+        const nv = key => (s[key] != null && s[key] !== '' && Number.isFinite(+s[key]) ? +s[key] : null);
         playerMap.get(k).cells.set(m.date, {
-          val: rating,
+          val,
+          ratio: (numV != null && denV != null && denV > 0) ? `${numV}/${denV}` : '',
+          rating,
           min: mins,
-          g: s['Gol'] != null && Number.isFinite(+s['Gol']) ? +s['Gol'] : 0,
-          a: s['Asist'] != null && Number.isFinite(+s['Asist']) ? +s['Asist'] : 0,
-          sh: s['Toplam Şut'] != null && Number.isFinite(+s['Toplam Şut']) ? +s['Toplam Şut'] : null,
-          sot: s['İsabetli Şut'] != null && Number.isFinite(+s['İsabetli Şut']) ? +s['İsabetli Şut'] : null,
-          pas: s['İsabetli Pas'] != null && Number.isFinite(+s['İsabetli Pas']) ? +s['İsabetli Pas'] : null,
-          pasTot: s['Toplam pas'] != null && Number.isFinite(+s['Toplam pas']) ? +s['Toplam pas'] : null,
-          xa: s['Asist Beklentisi (xA)'] != null && Number.isFinite(+s['Asist Beklentisi (xA)']) ? +s['Asist Beklentisi (xA)'] : null,
+          g: nv('Gol') ?? 0,
+          a: nv('Asist') ?? 0,
+          sh: nv('Toplam Şut'),
+          sot: nv('İsabetli Şut'),
+          pas: nv('İsabetli Pas'),
+          pasTot: nv('Toplam pas'),
+          cross: nv('İsabetli orta'),
+          crossTot: nv('Orta sayısı'),
+          grd: nv('Kazanılan zemin mücadelesi'),
+          grdTot: nv('Toplam zemin mücadelesi'),
+          air: nv('Kazanılan hava topu'),
+          airTot: nv('Toplam hava mücadelesi'),
+          tkl: nv('Top çalma müdahalesi'),
+          xg: nv('Gol Beklentisi (xG)'),
+          xa: nv('Asist Beklentisi (xA)'),
         });
       }
     }
@@ -1628,8 +1700,15 @@
         const c = r.cells.get(m.date);
         if (c && c.val != null) vals.push(c.val);
       }
+      const meta = hmfMeta(cfg.metric);
       r.mp = vals.length;
-      r.avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+      if (meta.agg === 'sum') {
+        r.avg = vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+      } else if (meta.agg === 'max') {
+        r.avg = vals.length ? Math.max(...vals) : null;
+      } else {
+        r.avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+      }
       r.hi = vals.length ? Math.max(...vals) : null;
       r.lo = vals.length ? Math.min(...vals) : null;
       r.vals = matches.map(m => { const c = r.cells.get(m.date); return c ? c.val : null; });
@@ -1751,13 +1830,12 @@
               <button type="button" class="hm-export-btn" data-hm-export="futbol" title="CSV olarak indir">⬇ CSV</button>
             </div>
           </div>
+          <div class="hm-metric-pills" role="group" aria-label="Futbol matris metriği">
+            ${HMF_METRICS.map(m => `<button type="button" class="chip sm ${(cfg.metric || 'rating') === m.id ? 'active' : ''}" data-hmf-metric="${m.id}">${esc(m.label)}</button>`).join('')}
+          </div>
           <div class="hm-legend-bar">
-            <div class="hm-legend-items">
-              <span class="hm-leg"><i class="hm-swatch elite"></i>8.0+</span>
-              <span class="hm-leg"><i class="hm-swatch good"></i>7.0–7.9</span>
-              <span class="hm-leg"><i class="hm-swatch mid"></i>6.5–6.9</span>
-              <span class="hm-leg"><i class="hm-swatch low"></i>&lt;6.5</span>
-              <span class="hm-leg"><i class="hm-swatch dnp"></i>Oynamadı</span>
+            <div class="hm-legend-items" id="hmf-legend">
+              ${(() => { const mm = hmfMeta(cfg.metric); return `<span class="hm-leg"><i class="hm-swatch elite"></i>${esc(mm.leg[0])}</span><span class="hm-leg"><i class="hm-swatch good"></i>${esc(mm.leg[1])}</span><span class="hm-leg"><i class="hm-swatch mid"></i>${esc(mm.leg[2])}</span><span class="hm-leg"><i class="hm-swatch low"></i>${esc(mm.leg[3])}</span><span class="hm-leg"><i class="hm-swatch dnp"></i>Veri yok</span>`; })()}
             </div>
             <span class="small dim" id="hmf-count"></span>
           </div>
@@ -1815,8 +1893,13 @@
     if (!mount) return;
     const data = isF ? buildFutbolMatrixData() : buildBasketbolMatrixData();
     const { matches, rows } = data;
-    const metric = isF ? 'rating' : state.hmB.metric;
-    if (countEl) countEl.textContent = `${rows.length} oyuncu · ${matches.length} maç`;
+    const metric = isF ? (state.hmF.metric || 'rating') : state.hmB.metric;
+    const fMeta = isF ? hmfMeta(metric) : null;
+    if (isF) {
+      const legEl = $('#hmf-legend');
+      if (legEl) legEl.innerHTML = `<span class="hm-leg"><i class="hm-swatch elite"></i>${esc(fMeta.leg[0])}</span><span class="hm-leg"><i class="hm-swatch good"></i>${esc(fMeta.leg[1])}</span><span class="hm-leg"><i class="hm-swatch mid"></i>${esc(fMeta.leg[2])}</span><span class="hm-leg"><i class="hm-swatch low"></i>${esc(fMeta.leg[3])}</span><span class="hm-leg"><i class="hm-swatch dnp"></i>Veri yok</span>`;
+    }
+    if (countEl) countEl.textContent = `${rows.length} oyuncu · ${matches.length} maç${isF ? ' · ' + fMeta.label : ''}`;
 
     mount.innerHTML = '';
     if (!rows.length || !matches.length) {
@@ -1850,7 +1933,7 @@
       htr.appendChild(th);
     });
 
-    [['O', 'hm-sum hm-sum-mp'], [isF ? 'Ort.' : (metric === 'pir' ? 'PIR' : 'Sayı'), 'hm-sum hm-sum-avg'], ['Mak/Min', 'hm-sum hm-sum-hl'], ['Trend', 'hm-sum hm-sum-spk']].forEach(([lbl, cls]) => {
+    [['O', 'hm-sum hm-sum-mp'], [isF ? fMeta.sumLabel : (metric === 'pir' ? 'PIR' : 'Sayı'), 'hm-sum hm-sum-avg'], ['Mak/Min', 'hm-sum hm-sum-hl'], ['Trend', 'hm-sum hm-sum-spk']].forEach(([lbl, cls]) => {
       const th = document.createElement('th');
       th.className = cls;
       th.textContent = lbl;
@@ -1881,9 +1964,9 @@
         const val = cell ? cell.val : null;
         td.className = 'hm-cell ' + hmColorClass(val, sport, metric);
         if (val != null) {
-          td.textContent = isF ? nf(val, 1) : int(val);
+          td.textContent = isF ? hmfFmt(val, fMeta) : int(val);
           td.tabIndex = 0;
-          td._hmInfo = { sport, metric, player: r, match: m, cell };
+          td._hmInfo = { sport, metric, fMeta, player: r, match: m, cell };
         } else {
           td.textContent = '—';
         }
@@ -1897,17 +1980,17 @@
 
       const tdAvg = document.createElement('td');
       tdAvg.className = 'hm-sum hm-sum-avg';
-      tdAvg.textContent = r.avg != null ? nf(r.avg, 1) : '—';
+      tdAvg.textContent = r.avg != null ? (isF ? hmfFmt(r.avg, fMeta) : nf(r.avg, 1)) : '—';
       tr.appendChild(tdAvg);
 
       const tdHL = document.createElement('td');
       tdHL.className = 'hm-sum hm-sum-hl';
-      tdHL.innerHTML = r.hi != null ? `<span class="hi">${isF ? nf(r.hi, 1) : int(r.hi)}</span> <span class="dim">/</span> <span class="lo">${isF ? nf(r.lo, 1) : int(r.lo)}</span>` : '<span class="dim">—</span>';
+      tdHL.innerHTML = r.hi != null ? `<span class="hi">${isF ? hmfFmt(r.hi, fMeta) : int(r.hi)}</span> <span class="dim">/</span> <span class="lo">${isF ? hmfFmt(r.lo, fMeta) : int(r.lo)}</span>` : '<span class="dim">—</span>';
       tr.appendChild(tdHL);
 
       const tdSpk = document.createElement('td');
       tdSpk.className = 'hm-sum hm-sum-spk';
-      tdSpk.innerHTML = hmSparklineSvg(r.vals, isF ? 5.5 : 0, isF ? 9.0 : 26, sport);
+      tdSpk.innerHTML = hmSparklineSvg(r.vals, isF ? fMeta.min : 0, isF ? fMeta.max : 26, sport);
       tr.appendChild(tdSpk);
 
       tbody.appendChild(tr);
@@ -1941,11 +2024,14 @@
     let gridHtml = '';
     if (isF) {
       gridHtml = `<span>Dakika: <b>${cell.min != null ? cell.min + "'" : '—'}</b></span>
+        <span>Puan: <b>${cell.rating != null ? nf(cell.rating, 2) : '—'}</b></span>
         <span>Gol / Asist: <b>${cell.g} / ${cell.a}</b></span>
-        <span>Şut (İsb.): <b>${cell.sh != null ? cell.sh : '—'}${cell.sot != null ? ' (' + cell.sot + ')' : ''}</b></span>
         <span>Pas: <b>${cell.pas != null ? cell.pas : '—'}${cell.pasTot != null ? '/' + cell.pasTot : ''}</b></span>
-        ${cell.xa != null ? `<span>xA: <b>${nf(cell.xa, 2)}</b></span>` : ''}
-        <span>Skor: <b>${esc(sc)} ${esc(match.Sonuç || '')}</b></span>`;
+        ${cell.crossTot != null ? `<span>Orta: <b>${cell.cross ?? 0}/${cell.crossTot}</b></span>` : ''}
+        ${cell.grdTot != null ? `<span>Zemin: <b>${cell.grd ?? 0}/${cell.grdTot}</b></span>` : ''}
+        ${cell.airTot != null ? `<span>Hava: <b>${cell.air ?? 0}/${cell.airTot}</b></span>` : ''}
+        ${cell.tkl != null ? `<span>Müdahale: <b>${cell.tkl}</b></span>` : ''}
+        ${cell.xg != null ? `<span>xG: <b>${nf(cell.xg, 2)}</b></span>` : ''}`;
     } else {
       gridHtml = `<span>Dakika: <b>${esc(cell.min)}</b></span>
         <span>Sayı / PIR: <b>${cell.pts ?? '—'} / ${cell.pir ?? '—'}</b></span>
@@ -1954,7 +2040,8 @@
         <span>2S / 3S: <b>${esc(cell.p2)} · ${esc(cell.p3)}</b></span>
         <span>SA: <b>${esc(cell.ft)}</b></span>`;
     }
-    tip.innerHTML = `<div class="ht-head"><span class="ht-name">${esc(player.name)}</span><span class="ht-val ${valCls}">${isF ? nf(val, 1) : int(val)}</span></div>
+    const tipVal = isF ? (hmfFmt(val, hmfMeta(metric)) + (cell.ratio ? ' (' + cell.ratio + ')' : '')) : int(val);
+    tip.innerHTML = `<div class="ht-head"><span class="ht-name">${esc(player.name)}</span><span class="ht-val ${valCls}">${esc(tipVal)}</span></div>
       <div class="ht-match">${esc(dayLabel(match.date, true))} · ${esc(opp)} (${esc(sc)})</div>
       <div class="ht-grid">${gridHtml}</div>`;
     tip.hidden = false;
@@ -1979,15 +2066,17 @@
       const s = String(v == null ? '' : v).replace(/"/g, '""');
       return /[",;\n\r]/.test(s) ? `"${s}"` : s;
     };
-    const metricLabel = isF ? 'puan' : state.hmB.metric;
-    const head = ['Oyuncu', 'No', 'Mevki', ...data.matches.map(m => `${m.date} ${isF ? m.Rakip : m.rival}`), 'Oynanan', 'Ortalama', 'En Yüksek', 'En Düşük'];
+    const fMeta = isF ? hmfMeta(state.hmF.metric) : null;
+    const metricLabel = isF ? fMeta.id : state.hmB.metric;
+    const sumHead = isF ? fMeta.sumLabel : 'Ortalama';
+    const head = ['Oyuncu', 'No', 'Mevki', ...data.matches.map(m => `${m.date} ${isF ? m.Rakip : m.rival}`), 'Oynanan', sumHead, 'En Yüksek', 'En Düşük'];
     const lines = [head.map(csvCell).join(',')];
     for (const r of data.rows) {
       const cells = data.matches.map(m => {
         const c = r.cells.get(isF ? m.date : +m.no);
-        return c && c.val != null ? (isF ? c.val.toFixed(1) : c.val) : '';
+        return c && c.val != null ? (isF ? Number(c.val).toFixed(fMeta.dec ?? 1) : c.val) : '';
       });
-      lines.push([r.name, r.no, r.pos, ...cells, r.mp, r.avg != null ? r.avg.toFixed(2) : '', r.hi ?? '', r.lo ?? ''].map(csvCell).join(','));
+      lines.push([r.name, r.no, r.pos, ...cells, r.mp, r.avg != null ? Number(r.avg).toFixed(isF ? (fMeta.dec ?? 1) : 2) : '', r.hi != null ? Number(r.hi).toFixed(isF ? (fMeta.dec ?? 1) : 0) : '', r.lo != null ? Number(r.lo).toFixed(isF ? (fMeta.dec ?? 1) : 0) : ''].map(csvCell).join(','));
     }
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -3683,17 +3772,77 @@
 
       let playersHtml = '';
       if (det && Array.isArray(det.players) && det.players.length) {
-        const list = det.players.slice().filter(p => (p.s && (+p.s['Dakika'] > 0 || p.s['Maç puanı (kaynağa göre)'] != null)))
-          .sort((a, b) => (+((b.s || {})['Maç puanı (kaynağa göre)']) || 0) - (+((a.s || {})['Maç puanı (kaynağa göre)']) || 0));
-        playersHtml = `<div class="drawer-section"><p class="eyebrow">Oyuncu Puanları (${list.length})</p><div class="roster-box tall">${list.map(p => {
+        const tab = state.mcfTab || 'ozet';
+        const mcfDefs = {
+          ozet: [
+            ['min', 'Dk', s => s['Dakika'], v => v != null ? v + "'" : '—'],
+            ['rating', 'Puan', s => s['Maç puanı (kaynağa göre)'], v => v != null ? nf(v, 2) : '—'],
+            ['g', 'Gol', s => s['Gol'], v => int(v ?? 0)],
+            ['a', 'Ast', s => s['Asist'], v => int(v ?? 0)],
+            ['sh', 'Şut', s => s['Toplam Şut'], v => v != null ? int(v) : '—'],
+            ['sot', 'İsb', s => s['İsabetli Şut'], v => v != null ? int(v) : '—'],
+            ['xg', 'xG', s => s['Gol Beklentisi (xG)'], v => v != null ? nf(v, 2) : '—'],
+            ['xa', 'xA', s => s['Asist Beklentisi (xA)'], v => v != null ? nf(v, 2) : '—'],
+          ],
+          pas: [
+            ['pas', 'Pas', s => s['İsabetli Pas'], (v, s) => s['Toplam pas'] != null ? `${s['İsabetli Pas'] ?? 0}/${s['Toplam pas']}` : '—'],
+            ['passPct', 'Pas %', s => hmfValOf(s, hmfMeta('passPct')), v => v != null ? Math.round(v) + '%' : '—'],
+            ['lng', 'Uzun', s => s['İsabetli uzun pas'], (v, s) => s['Uzun pas sayısı'] != null ? `${s['İsabetli uzun pas'] ?? 0}/${s['Uzun pas sayısı']}` : '—'],
+            ['longPct', 'Uzun %', s => hmfValOf(s, hmfMeta('longPct')), v => v != null ? Math.round(v) + '%' : '—'],
+            ['crs', 'Orta', s => s['İsabetli orta'], (v, s) => s['Orta sayısı'] != null ? `${s['İsabetli orta'] ?? 0}/${s['Orta sayısı']}` : '—'],
+            ['crossPct', 'Orta %', s => hmfValOf(s, hmfMeta('crossPct')), v => v != null ? Math.round(v) + '%' : '—'],
+            ['tch', 'Buluşma', s => s['Topla Buluşma'], v => v != null ? int(v) : '—'],
+          ],
+          savunma: [
+            ['grd', 'Zemin', s => s['Kazanılan zemin mücadelesi'], (v, s) => s['Toplam zemin mücadelesi'] != null ? `${s['Kazanılan zemin mücadelesi'] ?? 0}/${s['Toplam zemin mücadelesi']}` : '—'],
+            ['groundPct', 'Zem %', s => hmfValOf(s, hmfMeta('groundPct')), v => v != null ? Math.round(v) + '%' : '—'],
+            ['air', 'Hava', s => s['Kazanılan hava topu'], (v, s) => s['Toplam hava mücadelesi'] != null ? `${s['Kazanılan hava topu'] ?? 0}/${s['Toplam hava mücadelesi']}` : '—'],
+            ['airPct', 'Hava %', s => hmfValOf(s, hmfMeta('airPct')), v => v != null ? Math.round(v) + '%' : '—'],
+            ['tkl', 'Müdahale', s => s['Top çalma müdahalesi'], v => v != null ? int(v) : '—'],
+            ['int', 'Pas Ar.', s => s['Pas Arası'], v => v != null ? int(v) : '—'],
+            ['rec', 'T.Kaz.', s => s['Top kazanma'], v => v != null ? int(v) : '—'],
+            ['blk', 'Eng.Şut', s => s['Savunmada engellenen şut'], v => v != null ? int(v) : '—'],
+            ['fc', 'Faul', s => s['Yapılan faul'], v => v != null ? int(v) : '—'],
+            ['fs', 'F.Aldı', s => s['Maruz kalınan faul'], v => v != null ? int(v) : '—'],
+          ],
+          fizik: [
+            ['dist', 'Koşu km', s => s['Koşu Mesafesi (km)'], v => v != null ? nf(v, 1) : '—'],
+            ['spd', 'Maks Hız', s => s['Maksimum Hız (km/sa)'], v => v != null ? nf(v, 1) : '—'],
+            ['sv', 'Kurtarış', s => s['Kurtarış sayısı'], v => v != null ? int(v) : '—'],
+            ['svb', 'C.İçi Kurt.', s => s['Ceza sahası içinden şut kurtarışı'], v => v != null ? int(v) : '—'],
+            ['xgot', 'xGOT', s => s['Karşılaşılan x GOT'], v => v != null ? nf(v, 2) : '—'],
+            ['gp', 'Eng.Gol', s => s['Engellenen Gol'], v => v != null ? nf(v, 2) : '—'],
+            ['yc', 'Sarı dk', s => s['Sarı kart (dk)'], v => v != null && v !== '' ? esc(v) : '—'],
+            ['rc', 'Kırm. dk', s => s['Kırmızı kart (dk)'], v => v != null && v !== '' ? esc(v) : '—'],
+          ],
+        };
+        const cols = mcfDefs[tab] || mcfDefs.ozet;
+        const rawList = det.players.slice().filter(p => p.s && (+p.s['Dakika'] > 0 || p.s['Maç puanı (kaynağa göre)'] != null));
+        const st = state.mcfSort || { key: 'rating', dir: -1 };
+        const sortCol = cols.find(c => c[0] === st.key) || null;
+        rawList.sort((a, b) => {
+          if (st.key === 'name') return String(a.name).localeCompare(String(b.name), 'tr') * st.dir;
+          const fn = sortCol ? sortCol[2] : (s => s['Maç puanı (kaynağa göre)']);
+          const va = fn(a.s || {}), vb = fn(b.s || {});
+          const na = va != null && va !== '' && Number.isFinite(+va) ? +va : -999;
+          const nb = vb != null && vb !== '' && Number.isFinite(+vb) ? +vb : -999;
+          return (nb - na) * -st.dir;
+        });
+        const tbtn = (id, lbl) => `<button type="button" class="chip sm ${tab === id ? 'active' : ''}" data-mcf-tab="${id}">${lbl}</button>`;
+        const th = (k, lbl) => `<th class="sortable ${st.key === k ? 'active' : ''}" data-mcf-sort="${k}" tabindex="0" role="button">${lbl}</th>`;
+        const rowsHtml = rawList.map(p => {
           const s = p.s || {};
-          const rt = s['Maç puanı (kaynağa göre)'];
-          const min = s['Dakika'] || 0;
-          const gl = s['Gol'] || 0;
-          const as = s['Asist'] || 0;
-          const cls = rt == null ? '' : (+rt >= 7.5 ? 'good' : (+rt < 6.5 ? 'low' : ''));
-          return `<div class="roster-row"><span class="roster-name entity-link" ${playerKeyAttr('futbol', p.name)}>${esc(p.name)} <small class="dim">${esc(p.status || '')} · ${min}'${gl ? ' · ' + gl + 'G' : ''}${as ? ' · ' + as + 'A' : ''}</small></span><span class="kunye-match-stat ${cls}">${rt != null ? nf(rt, 2) : '—'}</span></div>`;
-        }).join('')}</div></div>`;
+          return `<tr><td><span class="entity-link" ${playerKeyAttr('futbol', p.name)}>${esc(p.name)}</span></td>${cols.map(([, , fn, fmt]) => {
+            const v = fn(s);
+            const txt = fmt(v != null && v !== '' && Number.isFinite(+v) ? +v : v, s);
+            return `<td class="c">${txt}</td>`;
+          }).join('')}</tr>`;
+        }).join('');
+        playersHtml = `<div class="drawer-section">
+          <div class="drawer-head-row" style="margin-bottom:8px"><p class="eyebrow">Oyuncu İstatistikleri (${rawList.length} · 39 Metrik)</p></div>
+          <div class="chips" style="margin-bottom:10px" role="tablist" aria-label="Maç içi istatistik kategorileri">${tbtn('ozet', 'Özet')}${tbtn('pas', 'Pas & Orta')}${tbtn('savunma', 'Mücadele & Savunma')}${tbtn('fizik', 'Fiziksel & Kaleci')}</div>
+          <div class="table-wrap"><table class="mini-table sortable-tbl"><thead><tr>${th('name', 'Oyuncu')}${cols.map(([k, lbl]) => th(k, lbl)).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table></div>
+        </div>`;
       }
 
       return `<div class="drawer-top"><div class="drawer-title"><h2>Maç Merkezi</h2></div><button type="button" class="drawer-close" data-close-drawer aria-label="Kapat">×</button></div>
@@ -4110,6 +4259,67 @@
           <div><span>En Düşük</span><b>${lo != null ? nf(lo, 1) : '—'}</b></div>
         </div>
       </div>
+${(() => {
+        const sum = k => {
+          let t = 0, seen = false;
+          for (const m of matches) {
+            const det = F && F.details && F.details[m.date];
+            if (!det || !Array.isArray(det.players)) continue;
+            const dp = det.players.find(x => norm(x.name) === key);
+            const v = dp && dp.s ? dp.s[k] : null;
+            if (v != null && v !== '' && Number.isFinite(+v)) { t += +v; seen = true; }
+          }
+          return seen ? t : null;
+        };
+        const arrOf = k => {
+          const out = [];
+          for (const m of matches) {
+            const det = F && F.details && F.details[m.date];
+            if (!det || !Array.isArray(det.players)) continue;
+            const dp = det.players.find(x => norm(x.name) === key);
+            const v = dp && dp.s ? dp.s[k] : null;
+            if (v != null && v !== '' && Number.isFinite(+v)) out.push(+v);
+          }
+          return out;
+        };
+        const ratio = (n, d) => (n != null && d != null && d > 0) ? `${int(n)}/${int(d)} (${nf((n / d) * 100, 1)}%)` : null;
+        const groups = [];
+        const pasItems = [
+          ['Pas İsabeti', ratio(sum('İsabetli Pas'), sum('Toplam pas'))],
+          ['Uzun Pas', ratio(sum('İsabetli uzun pas'), sum('Uzun pas sayısı'))],
+          ['Orta İsabeti', ratio(sum('İsabetli orta'), sum('Orta sayısı'))],
+        ].filter(x => x[1]);
+        if (pasItems.length) groups.push(['Pas & Orta', pasItems]);
+        const duelItems = [
+          ['Zemin Mücadelesi', ratio(sum('Kazanılan zemin mücadelesi'), sum('Toplam zemin mücadelesi'))],
+          ['Hava Topu', ratio(sum('Kazanılan hava topu'), sum('Toplam hava mücadelesi'))],
+        ].filter(x => x[1]);
+        if (duelItems.length) groups.push(['İkili Mücadele', duelItems]);
+        const defItems = [
+          ['Müdahale', sum('Top çalma müdahalesi') != null ? int(sum('Top çalma müdahalesi')) : null],
+          ['Pas Arası', sum('Pas Arası') != null ? int(sum('Pas Arası')) : null],
+          ['Top Kazanma', sum('Top kazanma') != null ? int(sum('Top kazanma')) : null],
+          ['Engellenen Şut', sum('Savunmada engellenen şut') != null ? int(sum('Savunmada engellenen şut')) : null],
+          ['Faul (Y / A)', (sum('Yapılan faul') != null || sum('Maruz kalınan faul') != null) ? `${int(sum('Yapılan faul') || 0)} / ${int(sum('Maruz kalınan faul') || 0)}` : null],
+        ].filter(x => x[1]);
+        if (defItems.length) groups.push(['Savunma', defItems]);
+        const attItems = [
+          ['xG / xA', (sum('Gol Beklentisi (xG)') != null || sum('Asist Beklentisi (xA)') != null) ? `${nf(sum('Gol Beklentisi (xG)') || 0, 2)} / ${nf(sum('Asist Beklentisi (xA)') || 0, 2)}` : null],
+          ['Şut İsabeti', ratio(sum('İsabetli Şut'), sum('Toplam Şut'))],
+          ['Topla Buluşma', sum('Topla Buluşma') != null ? int(sum('Topla Buluşma')) : null],
+        ].filter(x => x[1]);
+        if (attItems.length) groups.push(['Hücum & Beklenti', attItems]);
+        const distArr = arrOf('Koşu Mesafesi (km)'), spdArr = arrOf('Maksimum Hız (km/sa)');
+        const physItems = [
+          ['Koşu Ort. / Maks.', distArr.length ? `${nf(distArr.reduce((a, b) => a + b, 0) / distArr.length, 2)} / ${nf(Math.max(...distArr), 2)} km` : null],
+          ['Maks. Hız Rekoru', spdArr.length ? `${nf(Math.max(...spdArr), 1)} km/sa` : null],
+          ['Kurtarış (C.İçi)', sum('Kurtarış sayısı') != null ? `${int(sum('Kurtarış sayısı'))} (${int(sum('Ceza sahası içinden şut kurtarışı') || 0)})` : null],
+          ['xGOT / Eng. Gol', (sum('Karşılaşılan x GOT') != null || sum('Engellenen Gol') != null) ? `${nf(sum('Karşılaşılan x GOT') || 0, 2)} / ${nf(sum('Engellenen Gol') || 0, 2)}` : null],
+        ].filter(x => x[1]);
+        if (physItems.length) groups.push(['Fiziksel & Kaleci', physItems]);
+        if (!groups.length) return '';
+        return `<div class="drawer-section"><p class="eyebrow">Sezonluk Gelişmiş Metrikler</p><div class="p39-groups">${groups.map(([gt, items]) => `<div class="p39-group"><span class="p39-title">${esc(gt)}</span><div class="bio-grid stats-drawer">${items.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`).join('')}</div></div>`;
+      })()}
       ${ratings.length >= 2 ? `<div class="drawer-section"><div class="kunye-spark-box"><div><span class="eyebrow">Form Trendi (Maç Puanları)</span><div class="small dim">${ratings.length} puanlanmış maç · son maç sağda</div></div>${hmSparklineSvg(ratings, 5.5, 9.0, 'futbol')}</div></div>` : ''}
       ${bioRows.length ? `<div class="drawer-section"><p class="eyebrow">Kimlik &amp; Sözleşme</p><div class="bio-grid">${bioRows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div></div>` : ''}
       <div class="drawer-section"><div class="drawer-head-row"><p class="eyebrow">Son Maçlar</p><span class="small dim">Rakibe veya skora tıklayın</span></div><div class="kunye-match-list">${recentHtml}</div></div>`;
@@ -4547,6 +4757,9 @@
     }
     const fsub = t.closest('[data-f-subtab]'); if (fsub) { state.fSubTab = fsub.dataset.fSubtab; render(); return; }
     const bsub = t.closest('[data-b-subtab]'); if (bsub) { state.bSubTab = bsub.dataset.bSubtab; render(); return; }
+    const hmfm = t.closest('[data-hmf-metric]'); if (hmfm) { state.hmF.metric = hmfm.dataset.hmfMetric; const row = hmfm.closest('.hm-metric-pills'); if (row) row.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === hmfm)); mountMatrixTable('futbol'); return; }
+    const mcft = t.closest('[data-mcf-tab]'); if (mcft) { state.mcfTab = mcft.dataset.mcfTab; renderDrawer(); return; }
+    const mcfs = t.closest('[data-mcf-sort]'); if (mcfs) { toggleSort(state.mcfSort, mcfs.dataset.mcfSort, mcfs.dataset.mcfSort !== 'name'); renderDrawer(); return; }
     const hmfc = t.closest('[data-hmf-comp]'); if (hmfc) { state.hmF.comp = hmfc.dataset.hmfComp; t.closest('.chips').querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === hmfc)); mountMatrixTable('futbol'); return; }
     const hmbc = t.closest('[data-hmb-comp]'); if (hmbc) { state.hmB.comp = hmbc.dataset.hmbComp; t.closest('.chips').querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === hmbc)); mountMatrixTable('basketbol'); return; }
     const hmbm = t.closest('[data-hmb-metric]'); if (hmbm) { state.hmB.metric = hmbm.dataset.hmbMetric; render(); return; }
