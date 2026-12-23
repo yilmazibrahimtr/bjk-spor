@@ -30,7 +30,8 @@ input[type="number"],time,.num{font-variant-numeric:tabular-nums lining-nums}
 .tab:hover{color:var(--ui-text)}
 .tab.active{color:var(--ui-gold-hi)}
 .sub-tab,.chip,.q-pill{color:var(--ui-muted)}
-.chip.active,.sub-tab.active{color:var(--ui-gold-hi);border-color:var(--ui-gold)}
+.chip.active{color:var(--ui-gold-hi);border-color:var(--ui-gold)}
+.sub-tab.active:not(.teal){color:var(--on-gold,#13120D)}
 /* Tablolar */
 table th{color:var(--ui-gold-hi);border-bottom:1px solid var(--ui-line)}
 table td{color:var(--ui-text)}
