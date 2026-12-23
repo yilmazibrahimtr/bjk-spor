@@ -2600,3 +2600,50 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .mc-hero { grid-template-columns: 1fr; gap: 10px; }
   .mc-ld-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- PR #6: PWA Çevrimdışı Rozeti & Kurulum Düğmesi ---------- */
+.offline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f3c48d;
+  background: rgba(200, 90, 74, .18);
+  border: 1px solid rgba(200, 90, 74, .45);
+  white-space: nowrap;
+}
+.pwa-install-wrap {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(196, 164, 89, .5);
+  background: rgba(196, 164, 89, .14);
+}
+.pwa-install-btn {
+  border: 0;
+  background: transparent;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 9px 5px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pwa-install-btn:hover { background: rgba(196, 164, 89, .2); }
+.pwa-install-x {
+  border: 0;
+  border-left: 1px solid rgba(196, 164, 89, .3);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.pwa-install-x:hover { color: var(--text); background: rgba(234, 228, 215, .08); }

@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#0D0E10">
 <title>BJK Spor v2.4 · Beşiktaş Futbol &amp; Basketbol Analitiği</title>
 <meta name="description" content="Beşiktaş futbol ve basketbol günlük veri panosu: Anasayfa komuta merkezi, maç maç oyuncu puan matrisi, canlı geri sayım, kutu skorları, kadro ekonomisi ve lig istatistikleri.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/pwa/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BJK Spor">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preload" as="font" type="font/woff2" href="fonts/manrope-latin-variable.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/manrope-latin-ext-variable.woff2" crossorigin>
@@ -27,6 +32,11 @@
         <span class="cmdk-lbl">Ara</span>
         <kbd class="cmdk-kbd">Ctrl+K</kbd>
       </button>
+      <span class="offline-pill" id="offline-pill" hidden role="status" aria-live="polite">Çevrimdışı mod</span>
+      <span class="pwa-install-wrap" id="pwa-install-wrap" hidden>
+        <button type="button" class="pwa-install-btn" id="pwa-install-btn">Uygulamayı Kur</button>
+        <button type="button" class="pwa-install-x" id="pwa-install-dismiss" aria-label="Kurulum önerisini kapat">×</button>
+      </span>
       <div class="sync-pill" id="sync-pill" title="Son veri güncellemesi" role="status" aria-live="polite">
         <span class="dot" aria-hidden="true"></span>
         <span id="sync-text">Veriler yükleniyor…</span>
