@@ -34,12 +34,25 @@ function getRequestReport() {
   };
 }
 
-function resetRequestReport(caps = null) {
-  reqState.date = new Date().toISOString().slice(0, 10);
+function resetRequestReport(caps = null, nowMs = Date.now()) {
+  reqState.date = new Date(nowMs).toISOString().slice(0, 10);
   reqState.caps = { ...DEFAULT_CAPS, ...(caps || {}) };
   reqState.counts = { espn: 0, euroleague: 0, drive: 0, other: 0 };
   reqState.retries = { espn: 0, euroleague: 0, drive: 0, other: 0 };
   reqState.capped = { espn: 0, euroleague: 0, drive: 0, other: 0 };
+}
+
+function loadRequestReport(saved, caps = null, nowMs = Date.now()) {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  resetRequestReport(caps, nowMs);
+  if (saved && saved.date === today) {
+    for (const k of ['espn', 'euroleague', 'drive', 'other']) {
+      reqState.counts[k] = Number(saved.counts && saved.counts[k]) || 0;
+      reqState.retries[k] = Number(saved.retries && saved.retries[k]) || 0;
+      reqState.capped[k] = Number(saved.capped && saved.capped[k]) || 0;
+    }
+  }
+  return getRequestReport();
 }
 
 function sleepMs(ms) { return new Promise(res => setTimeout(res, ms)); }
@@ -739,5 +752,6 @@ module.exports = {
   fetchWithBackoff,
   getRequestReport,
   resetRequestReport,
+  loadRequestReport,
 };
 

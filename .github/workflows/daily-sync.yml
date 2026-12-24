@@ -28,9 +28,17 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Çalışma durumu ve günlük istek sayacını geri yükle (Actions cache)
+        uses: actions/cache/restore@v4
+        with:
+          path: .bjk-sync-state.json
+          key: bjk-spor-sync-state-${{ github.run_id }}
+          restore-keys: |
+            bjk-spor-sync-state-
+
       - name: Hızlı iş denetimi (check-work)
         id: check
-        run: node scripts/check-work.mjs --github-output
+        run: node scripts/check-work.mjs --state .bjk-sync-state.json --github-output
 
       - name: İş yoksa hemen çık
         if: steps.check.outputs.has_work != 'true' && github.event_name != 'workflow_dispatch'
@@ -46,16 +54,16 @@ jobs:
           API_SPORTS_KEY: ${{ secrets.API_SPORTS_KEY }}
           SYNC_MODE: ${{ github.event_name == 'workflow_dispatch' && 'daily' || steps.check.outputs.mode }}
           TARGET_MATCHES: ${{ steps.check.outputs.target_matches }}
-          FAIL_ON_STALE_24H: '1'
+          SYNC_STATE_FILE: .bjk-sync-state.json
         run: node scripts/update.js
 
-      - name: Verileri doğrula (sanity check + 24 saat bayatlık koruması)
+      - name: Verileri doğrula (şema, bütünlük, gizlilik)
         if: steps.check.outputs.has_work == 'true' || github.event_name == 'workflow_dispatch'
         id: verify
-        run: node scripts/verify-data.mjs --check-stale
+        run: node scripts/verify-data.mjs
 
       - name: Doğrulama başarısızsa değişiklikleri geri al
-        if: steps.verify.outcome == 'failure'
+        if: failure() && steps.verify.outcome == 'failure'
         run: |
           echo "::error title=Veri doğrulaması başarısız::Yeni veriler doğrulamadan geçmedi; yayındaki sağlam veri korunuyor."
           git checkout -- docs/data docs/img
@@ -74,3 +82,22 @@ jobs:
           git commit -m "veri: otomatik güncelleme (${{ steps.check.outputs.mode || 'daily' }} · $(TZ=Asia/Seoul date +%Y-%m-%d))"
           git pull --rebase origin main
           git push origin main
+
+      - name: Bayatlık uyarısı (yalnız otomatik kaynaklı 24sa+ skorsuz maç, günde en fazla 1 kırmızı)
+        id: stale_alert
+        if: always() && steps.verify.outcome != 'failure'
+        continue-on-error: true
+        run: node scripts/check-stale-alert.mjs --state .bjk-sync-state.json
+
+      - name: Çalışma durumunu ve günlük istek sayacını sakla (commit atmadan)
+        if: always() && hashFiles('.bjk-sync-state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .bjk-sync-state.json
+          key: bjk-spor-sync-state-${{ github.run_id }}
+
+      - name: Bayatlık uyarısı tetiklendiyse akışı kırmızı işaretle (veri zaten yayınlandı)
+        if: steps.stale_alert.outcome == 'failure'
+        run: |
+          echo "::error title=Otomatik kaynak 24+ saat bayat::Veri yayını tamamlandı; otomatik kaynaklı skorsuz maç için günlük uyarı verildi."
+          exit 1

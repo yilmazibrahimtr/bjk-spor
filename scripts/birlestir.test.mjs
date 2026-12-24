@@ -288,17 +288,20 @@ test('S1 Gerçek Veri Kabul Ölçütleri: Fenerbahçe Tarfin 71-90 M, 6G-13M EL,
   const f = readJson('futbol-2026-27.json');
   const w = readJson('widget.json');
 
-  // Basketbol: Fenerbahçe Tarfin son maç olarak 71-90 M görünür
+  // Basketbol: Fenerbahçe Tarfin son maç olarak 71-90 M görünür (Türkçe ad: "Fenerbahçe Tarfin")
   assert.equal(w.basketbol.results[0].score, '71-90');
   assert.equal(w.basketbol.results[0].res, 'M');
-  assert.match(w.basketbol.results[0].rival, /Fenerbah[cç]e/i);
+  assert.equal(w.basketbol.results[0].rival, 'Fenerbahçe Tarfin');
+  assert.equal(w.futbol.next[0].rival, 'Göztepe', 'widget.json futbol.next içinde Göztepe Türkçe adıyla olmalı');
 
-  // Basketbol kayıtları: EuroLeague 6G-13M, toplam 14G-17M
+  // Basketbol kayıtları: EuroLeague 6G-13M, toplam 14G-17M, basketbol summary içinde futbol pts olmamalı
   assert.equal(b.matches.length, 31);
   assert.equal(b.summary.g, 14);
   assert.equal(b.summary.l, 17);
   assert.equal(b.summary.byComp.EuroLeague.g, 6);
   assert.equal(b.summary.byComp.EuroLeague.l, 13);
+  assert.equal('pts' in b.summary.byComp.EuroLeague, false, 'Basketbol EuroLeague özetinde futbol puanı (pts) olmamalı');
+  assert.equal('pts' in b.summary.byComp.BSL, false, 'Basketbol BSL özetinde futbol puanı (pts) olmamalı');
   const elTable = b.standings.find(t => /euroleague/i.test(t.name));
   const bjkRow = elTable.rows.find(r => /be[sş]ikta[sş]/i.test(r.team));
   assert.equal(bjkRow.p, 19);
@@ -317,10 +320,183 @@ test('S1 Gerçek Veri Kabul Ölçütleri: Fenerbahçe Tarfin 71-90 M, 6G-13M EL,
   assert.equal(korfezDec[0].hasTime, true);
   assert.equal(korfezDec[0].kstDate, '2026-12-27');
 
-  // Futbol: 28 maç (çift kayıt yok) ve 61/61 BJK golü (Gaziantep 3 golü tamamlandı)
+  // Futbol: 28 maç (çift kayıt yok), 61/61 BJK golü ve Gaziantep golcüleri kadrodaki asıl adlarla eşleşmiş
   assert.equal(f.matches.length, 28);
   const sumAtilan = f.matches.reduce((s, m) => s + (+m['Atılan'] || 0), 0);
   const bjkGoals = f.goals.filter(g => g.bjk).length;
   assert.equal(sumAtilan, 61);
   assert.equal(bjkGoals, 61);
+  const gazGoals = f.goals.filter(g => g.match === 27 && g.bjk).map(g => g.scorer);
+  assert.deepEqual(gazGoals, ['Hyeon-gyu Oh', 'Hyeon-gyu Oh', 'Dušan Vlahović']);
 });
+
+test('ENGEL 1 Test 1: 28 Aralıkta Körfez (BSL, apiId yok) skoru yokken Bayern maçı biter — skor yayınlanır, akış yeşil kalır', async () => {
+  const { evaluateStaleAlert } = await import('./check-stale-alert.mjs');
+  const { emptySyncState } = await import('./sync-state.mjs');
+
+  // 28 Aralık 16:00 UTC: Körfez maçı (26 Ara 18:00+03:00 = 26 Ara 15:00Z) üzerinden 49 saat geçmiş ama BSL (apiId=null)
+  const atDec28 = mergeMatches({
+    sport: 'basketbol',
+    season: '2026-27',
+    bslUpcoming: [
+      { date: '2026-12-26T18:00:00+03:00', week: '13. Hafta', home: 'Beşiktaş', away: 'Bioteknokent Körfez', venue: 'Turkcell BGM', source: 'drive-excel' },
+    ],
+    apiFixtures: [
+      { id: 'el198', date: '2026-12-30T19:00:00Z', status: 'NS', league: { id: 'E', name: 'EuroLeague', round: '20. tur' }, home: { id: 'MUN', name: 'FC Bayern Munich' }, away: { id: 'BES', name: 'Besiktas' }, hs: null, as: null },
+    ],
+    bjkTeamId: 'BES',
+    apiSource: 'EuroLeague',
+    nowIso: '2026-12-28T16:00:00Z',
+  });
+  const korfez = atDec28.unified.find(m => /k[oö]rfez/i.test(m.rival));
+  assert.equal(korfez.manual, true);
+  assert.equal(korfez.statusNote, 'sonuç bekleniyor · elle güncellenir');
+  assert.equal(korfez.criticalStale, false);
+  assert.equal(atDec28.staleness.staleOver24h.length, 0, 'Otomatik kaynağı olmayan BSL maçı staleOver24h içine girmemeli');
+
+  // 30 Aralık 21:30 UTC: Körfez hâlâ skorsuz ama Bayern maçı 82-89 biter
+  const atDec30 = mergeMatches({
+    sport: 'basketbol',
+    season: '2026-27',
+    bslUpcoming: [
+      { date: '2026-12-26T18:00:00+03:00', week: '13. Hafta', home: 'Beşiktaş', away: 'Bioteknokent Körfez', venue: 'Turkcell BGM', source: 'drive-excel' },
+    ],
+    apiFixtures: [
+      { id: 'el198', date: '2026-12-30T19:00:00Z', status: 'FT', league: { id: 'E', name: 'EuroLeague', round: '20. tur' }, home: { id: 'MUN', name: 'FC Bayern Munich' }, away: { id: 'BES', name: 'Besiktas' }, hs: 82, as: 89 },
+    ],
+    bjkTeamId: 'BES',
+    apiSource: 'EuroLeague',
+    nowIso: '2026-12-30T21:30:00Z',
+  });
+  const projected = projectSeasonMatches('basketbol', atDec30.rawMerged);
+  assert.equal(projected.length, 1);
+  assert.equal(projected[0].rival, 'Bayern Münih');
+  assert.equal(projected[0].pts, 89);
+  assert.equal(projected[0].opp, 82);
+  assert.equal(projected[0].res, 'G');
+  assert.equal(atDec30.staleness.staleOver24h.length, 0);
+
+  // Bayatlık uyarısı (check-stale-alert) BSL yüzünden kırmızıya dönmez (shouldFail=false)
+  const alertRes = evaluateStaleAlert({
+    index: { stale: { over4h: atDec30.staleness.staleOver4h, over24h: atDec30.staleness.staleOver24h } },
+    state: emptySyncState(Date.parse('2026-12-30T21:30:00Z')),
+    nowMs: Date.parse('2026-12-30T21:30:00Z'),
+  });
+  assert.equal(alertRes.shouldFail, false, 'BSL maçı akışı kırmızı yapmamalı');
+
+  // Otomatik kaynaklı 24sa+ bayat maçta kırmızı uyarı günde en fazla 1 kez verilir
+  const stateAuto = emptySyncState(Date.parse('2026-12-31T22:00:00Z'));
+  const fakeAutoStale = { stale: { over24h: [{ sport: 'basketbol', apiId: 'el198', autoSource: true, manual: false, rival: 'Bayern Münih', staleHours: 27 }] } };
+  assert.equal(evaluateStaleAlert({ index: fakeAutoStale, state: stateAuto, nowMs: Date.parse('2026-12-31T22:00:00Z') }).shouldFail, true);
+  assert.equal(evaluateStaleAlert({ index: fakeAutoStale, state: stateAuto, nowMs: Date.parse('2026-12-31T22:15:00Z') }).shouldFail, false, 'Aynı gün 2. kez kırmızı olmamalı');
+});
+
+test('ENGEL 2 Test 2: Veri değişmeden art arda dört 15 dk çalışma — ağır iş yalnız 1 kez yapılır, BSL fikstür tetiklemez, istek sayacı gün boyu birikir', async () => {
+  const { loadSyncState, saveSyncState, markRunStart, markRunComplete } = await import('./sync-state.mjs');
+  const tmpState = path.join('/tmp', `bjk-sync-test-${Date.now()}.json`);
+  try {
+    const t0 = Date.parse('2026-12-28T07:07:00Z');
+    const staleBslOnly = {
+      bsl: { upcoming: [{ date: '2026-12-26T18:00:00+03:00', week: '13. Hafta', home: 'Beşiktaş', away: 'Bioteknokent Körfez', source: 'drive-excel' }] },
+    };
+    const oldIndex = { updated: '2026-12-26T00:00:00Z', fullChecked: '2026-12-26T00:00:00Z' }; // veri değişmediği için index eski kalır
+
+    const modes = [];
+    for (let i = 0; i < 4; i++) {
+      const nowMs = t0 + i * 15 * 60e3;
+      const st = loadSyncState(tmpState, nowMs);
+      const w = evaluateWork({
+        nowMs,
+        ligB: staleBslOnly,
+        apiF: { checked: '2026-12-26T00:00:00Z', team: 1895, source: 'ESPN', teamFixtures: [] },
+        apiB: { checked: '2026-12-26T00:00:00Z', team: 'BES', source: 'EuroLeague', teamFixtures: [] },
+        index: oldIndex,
+        syncState: st,
+      });
+      modes.push(w.mode);
+      if (w.hasWork) {
+        markRunStart(st, w.mode, new Date(nowMs).toISOString());
+        FREE.loadRequestReport(st.requests, { espn: 20 }, nowMs);
+        await FREE.fetchWithBackoff('https://site.api.espn.com/mock', { fetchFn: async () => ({ ok: true, status: 200 }), sleepFn: async () => {} });
+        st.requests = FREE.getRequestReport();
+        markRunComplete(st, w.mode, new Date(nowMs).toISOString());
+        saveSyncState(st, tmpState);
+      }
+    }
+    assert.deepEqual(modes, ['daily', 'none', 'none', 'none'], 'Dört ardışık çalışmada ağır iş yalnız 1 kez yapılmalı');
+
+    // Aynı gün sonraki çalışmada istek sayacı sıfırlanmadan devam eder
+    const reloaded = loadSyncState(tmpState, t0 + 60 * 60e3);
+    FREE.loadRequestReport(reloaded.requests, { espn: 20 }, t0 + 60 * 60e3);
+    assert.equal(FREE.getRequestReport().counts.espn, 1, 'Günlük istek sayacı aynı günde sıfırlanmamalı');
+  } finally {
+    try { fs.unlinkSync(tmpState); } catch { }
+  }
+});
+
+test('ENGEL 3 Test 3: ESPNden gelen beş aksanlı ve ters sıralı ad kadrodaki kişiye eşlenir; bilinmeyen ad kontrol gerekli olur', async () => {
+  const { matchSquadPlayer } = await import('./birlestir.mjs');
+  const f = readJson('futbol-2026-27.json');
+  const cases = [
+    ['Oh Hyeon-Gyu', 'Hyeon-gyu Oh'],
+    ['Dusan Vlahovic', 'Dušan Vlahović'],
+    ['Vaclav Cerny', 'Václav Černý'],
+    ['Orkun Kokcu', 'Orkun Kökçü'],
+    ['Ridvan Yilmaz', 'Rıdvan Yılmaz'],
+    ['Ilhan Fakili', 'İlhan Fakılı'],
+    ['Umit Akdag', 'Ümit Akdağ'],
+  ];
+  for (const [espnName, expected] of cases) {
+    const res = matchSquadPlayer(espnName, f.players);
+    assert.equal(res.matched, true, `${espnName} kadroya eşlenmeli`);
+    assert.equal(res.name, expected, `${espnName} → ${expected}`);
+  }
+  const unknown = matchSquadPlayer('Bilinmeyen Deneme Oyuncusu', f.players);
+  assert.equal(unknown.matched, false, 'Kadroda olmayan ad matched=false dönmeli (kontrol gerekli)');
+});
+
+test('ENGEL 2 Test 4: Yarıda kesilen çalışma sonraki çalışmada kaldığı yerden sürer', async () => {
+  const { loadSyncState, saveSyncState, markRunStart, markStepDone, markRunComplete } = await import('./sync-state.mjs');
+  const tmpState = path.join('/tmp', `bjk-resume-test-${Date.now()}.json`);
+  try {
+    const t0 = Date.parse('2026-12-28T07:07:00Z');
+    const st = loadSyncState(tmpState, t0);
+    markRunStart(st, 'daily', new Date(t0).toISOString());
+    markStepDone(st, 'excel');
+    markStepDone(st, 'api-futbol');
+    saveSyncState(st, tmpState); // markRunComplete çağrılmadan yarıda kesildi!
+
+    // 15 dakika sonra yeni çalışma: inProgress görünür, kaldığı yerden devam eder ve excel adımını atlar
+    const t1 = t0 + 15 * 60e3;
+    const stNext = loadSyncState(tmpState, t1);
+    const wResume = evaluateWork({
+      nowMs: t1,
+      apiF: { checked: '2026-12-28T07:07:00Z', team: 1895, source: 'ESPN', teamFixtures: [] },
+      apiB: { checked: '2026-12-28T07:07:00Z', team: 'BES', source: 'EuroLeague', teamFixtures: [] },
+      index: { fullChecked: '2026-12-28T06:00:00Z' },
+      syncState: stNext,
+    });
+    assert.equal(wResume.hasWork, true);
+    assert.equal(wResume.resuming, true);
+    assert.equal(wResume.mode, 'daily');
+    assert.equal(wResume.needsExcel, false, 'Excel adımı zaten tamamlandığı için tekrar indirilmemeli');
+    assert.deepEqual(wResume.completedSteps, ['excel', 'api-futbol']);
+
+    // Kalan adımlar bitince markRunComplete çalışır ve sonraki denetim hasWork=false döner
+    markRunComplete(stNext, 'daily', new Date(t1).toISOString());
+    saveSyncState(stNext, tmpState);
+    const t2 = t1 + 15 * 60e3;
+    const wAfter = evaluateWork({
+      nowMs: t2,
+      apiF: { checked: '2026-12-28T07:07:00Z', team: 1895, source: 'ESPN', teamFixtures: [] },
+      apiB: { checked: '2026-12-28T07:07:00Z', team: 'BES', source: 'EuroLeague', teamFixtures: [] },
+      index: { fullChecked: '2026-12-27T00:00:00Z' },
+      syncState: loadSyncState(tmpState, t2),
+    });
+    assert.equal(wAfter.hasWork, false);
+    assert.equal(wAfter.resuming, false);
+  } finally {
+    try { fs.unlinkSync(tmpState); } catch { }
+  }
+});
+

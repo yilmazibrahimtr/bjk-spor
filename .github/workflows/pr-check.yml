@@ -30,7 +30,9 @@ jobs:
           node --check docs/sw.js && \
           node --check scripts/free.js && \
           node --check scripts/birlestir.mjs && \
+          node --check scripts/sync-state.mjs && \
           node --check scripts/check-work.mjs && \
+          node --check scripts/check-stale-alert.mjs && \
           node --check scripts/update.js && \
           node --check scripts/verify-data.mjs && \
           node --check scripts/verify-ui.mjs

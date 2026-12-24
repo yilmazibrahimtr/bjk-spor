@@ -851,7 +851,7 @@
       </div>` : '<div class="next-panel"><span class="eyebrow">Sıradaki maç</span><p class="muted small" style="margin-top:6px">Sıradaki maç bilgisi yok.</p></div>';
     const scoreTxt = String(last && last.score || '').replace('-', '–');
     const lastHtml = pendingLatest ? `<div class="last-panel">
-        <div class="panel-head"><span class="eyebrow">Son maç</span><span class="badge warn sm">Sonuç bekleniyor</span></div>
+        <div class="panel-head"><span class="eyebrow">Son maç</span><span class="badge warn sm">${esc(pendingLatest.statusNote || 'Sonuç bekleniyor')}</span></div>
         <div class="last-match">
           <span class="last-team">${crest(BJK, map)}<b>Beşiktaş</b></span>
           <span class="last-score">—</span>
@@ -911,8 +911,8 @@
   }
 
   function syncRow(status, title, mid, when, extra) {
-    const cls = /^error/.test(status) ? 'err' : (status === 'kept-previous' || status === 'stale' || !status) ? 'warn' : '';
-    const text = { updated: 'güncellendi', unchanged: 'değişmedi', 'kept-previous': 'önceki sürüm korundu', 'error-kept-previous': 'hata · önceki sürüm korundu', 'skipped-fast-mode': 'hızlı kip (değişmedi)', stale: 'sonuç bekleniyor', error: 'hata', ok: 'hazır' }[status] || status || '—';
+    const cls = /^error/.test(status) ? 'err' : (status === 'kept-previous' || status === 'stale' || status === 'manual-stale' || !status) ? 'warn' : '';
+    const text = { updated: 'güncellendi', unchanged: 'değişmedi', 'kept-previous': 'önceki sürüm korundu', 'error-kept-previous': 'hata · önceki sürüm korundu', 'skipped-fast-mode': 'hızlı kip (değişmedi)', stale: 'sonuç bekleniyor', 'manual-stale': 'sonuç bekleniyor · elle güncellenir', error: 'hata', ok: 'hazır' }[status] || status || '—';
     return `<div class="sync-row ${cls}"><span class="st-dot" aria-hidden="true"></span><b>${esc(title)}</b><span class="dim st-tag">${esc(text)}</span>${mid ? `<span class="small muted">${esc(mid)}</span>` : ''}${extra ? `<span class="small dim">${esc(extra)}</span>` : ''}${when ? `<span class="dim st-when">${esc(when)}</span>` : ''}</div>`;
   }
 
@@ -921,7 +921,12 @@
     if (!idx) return '';
     const rows = [];
     const staleList = (idx.stale && Array.isArray(idx.stale.over4h)) ? idx.stale.over4h : [];
-    staleList.forEach(s => rows.push(syncRow(s.staleHours >= 24 ? 'error' : 'stale', `Sonuç bekleniyor · ${sportLabel(s.sport)} (${s.rival})`, `${s.staleHours} saattir skor yok`, s.dateTime ? dayTimeLabel(s.dateTime) : '', 'A5 bayatlık uyarısı')));
+    staleList.forEach(s => {
+      const isManual = s.manual === true || s.autoSource === false;
+      rows.push(syncRow(isManual ? 'manual-stale' : (s.staleHours >= 24 ? 'error' : 'stale'), `${isManual ? 'Elle güncellenir' : 'Sonuç bekleniyor'} · ${sportLabel(s.sport)} (${s.rival})`, `${s.staleHours} saattir skor yok`, s.dateTime ? dayTimeLabel(s.dateTime) : '', isManual ? 'otomatik kaynak yok' : 'A5 bayatlık uyarısı'));
+    });
+    const reviewItems = Array.isArray(idx.reviewItems) ? idx.reviewItems : [];
+    reviewItems.forEach(r => rows.push(syncRow('kept-previous', `Kontrol gerekli · eşleşmeyen ad (${r.rawName})`, `${r.field || ''} · ${r.matchDate || ''}`, '', r.source || 'ESPN')));
     (idx.sources || []).forEach(s => rows.push(syncRow(s.status, `${sportLabel(s.sport)} ${s.season || ''} (Drive Excel)`, s.matches != null ? `${s.matches} maç · ${s.players ?? '—'} oyuncu` : '', s.updated ? dayLabel(s.updated) : '', s.error || s.note || '')));
     (idx.leagues || []).forEach(l => rows.push(syncRow(l.status, `Lig: ${ligLabel(l.key)}`, '', l.modified ? dayLabel(l.modified) : '', l.error || l.note || '')));
     ['futbol', 'basketbol'].forEach(sp => {

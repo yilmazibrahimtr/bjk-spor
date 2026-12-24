@@ -5,3 +5,5 @@ tools/.tbf-cache/
 tools/tbf-last-run.json
 __pycache__/
 *.pyc
+.bjk-sync-state.json
+

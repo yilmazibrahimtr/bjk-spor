@@ -572,9 +572,109 @@ function mergeTwo(base, incoming, nowIso) {
   return merged;
 }
 
+// ---------- KÜÇÜK 1: Türkçe takım görünen adları ----------
+const DISPLAY_TEAM_NAMES = new Map([
+  ['goztepe', 'Göztepe'],
+  ['eyupspor', 'Eyüpspor'],
+  ['caykurrizespor', 'Çaykur Rizespor'],
+  ['rizespor', 'Çaykur Rizespor'],
+  ['basaksehir', 'Başakşehir'],
+  ['istanbulbasaksehir', 'Başakşehir'],
+  ['kasimpasa', 'Kasımpaşa'],
+  ['fenerbahce', 'Fenerbahçe'],
+  ['fenerbahcetarfinistanbul', 'Fenerbahçe Tarfin'],
+  ['fenerbahcetarfin', 'Fenerbahçe Tarfin'],
+  ['fcbayernmunich', 'Bayern Münih'],
+  ['bayernmunich', 'Bayern Münih'],
+  ['bioteknokorfezbasket', 'Bioteknokent Körfez'],
+  ['bioteknokentkorfez', 'Bioteknokent Körfez'],
+  ['bioteknokentkorfezbelediyesi', 'Bioteknokent Körfez'],
+  ['esenlereroksporbasketball', 'Esenler Erokspor'],
+  ['aliagapetkimspor', 'Aliağa Petkim'],
+  ['bahcesehirkolejisk', 'Bahçeşehir Koleji'],
+  ['trabzonsporbk', 'Trabzonspor'],
+  ['anadoluefessk', 'Anadolu Efes'],
+  ['erzurumbb', 'Erzurumspor'],
+]);
+
+export function displayTeamName(name, sport = null) {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  const k = normKey(raw);
+  if (DISPLAY_TEAM_NAMES.has(k)) {
+    // Basketbolda EuroLeague Fenerbahçe için "Fenerbahçe Tarfin", futbolda "Fenerbahçe"
+    if (k === 'fenerbahce' && sport === 'basketbol' && /tarfin/i.test(raw)) return 'Fenerbahçe Tarfin';
+    return DISPLAY_TEAM_NAMES.get(k);
+  }
+  return raw;
+}
+
+// ---------- ENGEL 3: Kadro oyuncu adı eşleştirme (aksan + ad-soyad sırası farkı) ----------
+function playerTokens(s) {
+  return foldText(String(s || '').replace(/[-‐‑–—.,']/g, ' '))
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+export function matchSquadPlayer(rawName, squadPlayers) {
+  const raw = String(rawName || '').trim();
+  if (!raw || !Array.isArray(squadPlayers) || !squadPlayers.length) {
+    return { matched: false, name: raw };
+  }
+  const names = squadPlayers.map(p => (typeof p === 'string' ? p : (p && p.name) || '')).filter(Boolean);
+  const rawNorm = normKey(raw);
+  const rawToks = playerTokens(raw);
+  const rawSorted = [...rawToks].sort().join(' ');
+  const rawSortedCompact = [...rawToks].sort().join('');
+
+  // 1. Birebir katlanmış eşleşme (aksan farkları: Dusan Vlahovic -> Dušan Vlahović)
+  for (const n of names) {
+    if (normKey(n) === rawNorm) return { matched: true, name: n };
+  }
+  // 2. Sıra bağımsız parça eşleşmesi (ters sıralı adlar: Oh Hyeon-Gyu -> Hyeon-gyu Oh)
+  for (const n of names) {
+    const nt = playerTokens(n);
+    const nSorted = [...nt].sort().join(' ');
+    const nCompact = [...nt].sort().join('');
+    if (nSorted === rawSorted || nCompact === rawSortedCompact) return { matched: true, name: n };
+  }
+  // 3. Baş harf + soyad veya alt küme eşleşmesi (ör. "V. Cerny" -> "Václav Černý")
+  if (rawToks.length >= 2) {
+    const rawLast = rawToks[rawToks.length - 1];
+    const rawFirst = rawToks[0];
+    const hits = names.filter(n => {
+      const nt = playerTokens(n);
+      if (nt.length < 2) return false;
+      const nLast = nt[nt.length - 1];
+      const nFirst = nt[0];
+      return (nLast === rawLast && (nFirst.startsWith(rawFirst) || rawFirst.startsWith(nFirst)))
+        || (nt.includes(rawLast) && nt.includes(rawFirst));
+    });
+    if (hits.length === 1) return { matched: true, name: hits[0] };
+  }
+  // 4. Yakın yazım (Levenshtein <= 2, sıralı parça üzerinde)
+  if (rawSortedCompact.length >= 6) {
+    let best = null;
+    let bestDist = 9;
+    let ties = 0;
+    for (const n of names) {
+      const nCompact = [...playerTokens(n)].sort().join('');
+      const d = lev(rawSortedCompact, nCompact);
+      if (d < bestDist) { bestDist = d; best = n; ties = 1; }
+      else if (d === bestDist) ties++;
+    }
+    const maxAllowed = rawSortedCompact.length >= 10 ? 2 : 1;
+    if (best && bestDist <= maxAllowed && ties === 1) return { matched: true, name: best };
+  }
+  return { matched: false, name: raw };
+}
+
 export function computeStaleness(unified, nowIso) {
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
   const staleOver4h = [];
+  const autoStaleOver4h = [];
+  const manualStaleOver4h = [];
   const staleOver24h = [];
 
   for (const m of unified) {
@@ -582,6 +682,8 @@ export function computeStaleness(unified, nowIso) {
     m.staleHours = null;
     m.statusNote = null;
     m.criticalStale = false;
+    m.autoSource = Boolean(m.apiId);
+    m.manual = !m.apiId;
 
     if (m.status === 'ertelendi' || m.status === 'detay tamam' || m.status === 'skor geldi') continue;
     if (m.bjkScore != null && m.oppScore != null && m.res != null) continue;
@@ -599,10 +701,18 @@ export function computeStaleness(unified, nowIso) {
     if (ageH >= 4) {
       m.stale = true;
       m.staleHours = Math.round(ageH * 10) / 10;
-      m.statusNote = 'sonuç bekleniyor';
-      m.criticalStale = ageH >= 24;
+      if (m.autoSource) {
+        m.statusNote = 'sonuç bekleniyor';
+        m.criticalStale = ageH >= 24;
+        autoStaleOver4h.push(m);
+        if (m.criticalStale) staleOver24h.push(m);
+      } else {
+        // ENGEL 1: Otomatik kaynağı olmayan maç (ör. BSL) akışı kırmızı yapmaz; elle güncellenir etiketi taşır
+        m.statusNote = 'sonuç bekleniyor · elle güncellenir';
+        m.criticalStale = false;
+        manualStaleOver4h.push(m);
+      }
       staleOver4h.push(m);
-      if (m.criticalStale) staleOver24h.push(m);
     }
   }
 
@@ -621,6 +731,8 @@ export function computeStaleness(unified, nowIso) {
 
   return {
     staleOver4h,
+    autoStaleOver4h,
+    manualStaleOver4h,
     staleOver24h,
     latestPlayed,
     pendingLatest,
@@ -679,7 +791,7 @@ export function mergeMatches({
     upsert(normalizeExtraFixture(sport, fx, 'excel-fixture', excelUpdated));
   }
 
-  // Kronolojik sıralama + kararlı kimlik üretimi
+  // Kronolojik sıralama + Türkçe takım adı normalizasyonu + kararlı kimlik üretimi
   list.sort((a, b) => {
     const ta = parseTimestampMs(a.dateTime || a.date) || 0;
     const tb = parseTimestampMs(b.dateTime || b.date) || 0;
@@ -688,6 +800,7 @@ export function mergeMatches({
   });
 
   for (const m of list) {
+    m.rival = displayTeamName(m.rival, m.sport);
     m.id = buildCanonicalId(m.sport, m.date, m.competition, m.rival, m.home);
   }
 
@@ -719,11 +832,12 @@ export function projectSeasonMatches(sport, rawMerged, details = null) {
   }
 
   return done.map(m => {
+    const rivalName = displayTeamName(m.rival, sport);
     const meta = {
       id: m.id,
       status: m.status,
       source: m.source,
-      sources: m.sources,
+      sources: Array.isArray(m.sources) ? [...new Set(m.sources)].sort() : [],
       updated: m.updated,
       dateTime: m.dateTime,
       kstDate: m.kstDate,
@@ -737,6 +851,7 @@ export function projectSeasonMatches(sport, rawMerged, details = null) {
     if (m._excelRaw) {
       const copy = { ...m._excelRaw, ...meta };
       if (isF) {
+        copy.Rakip = displayTeamName(copy.Rakip || rivalName, 'futbol');
         copy['Atılan'] = m.bjkScore;
         copy['Yenilen'] = m.oppScore;
         copy['Skor'] = `${m.bjkScore}-${m.oppScore}`;
@@ -747,6 +862,9 @@ export function projectSeasonMatches(sport, rawMerged, details = null) {
           copy.status = 'detay tamam';
         }
       } else {
+        copy.rival = displayTeamName(copy.rival || rivalName, 'basketbol');
+        if (copy.home && !isBjkName(copy.home)) copy.home = displayTeamName(copy.home, 'basketbol');
+        if (copy.away && !isBjkName(copy.away)) copy.away = displayTeamName(copy.away, 'basketbol');
         copy.pts = m.bjkScore;
         copy.opp = m.oppScore;
         copy.hs = m.homeScore;
@@ -763,7 +881,7 @@ export function projectSeasonMatches(sport, rawMerged, details = null) {
         date: m.date,
         Organizasyon: m.competition,
         Tur: m.round || '',
-        Rakip: m.rival,
+        Rakip: rivalName,
         Saha: m.home ? 'İç saha' : 'Deplasman',
         Stadyum: m.venue || '',
         'Atılan': m.bjkScore,
@@ -787,12 +905,12 @@ export function projectSeasonMatches(sport, rawMerged, details = null) {
       phase: 'Regular Season',
       round: roundNum,
       roundLabel: m.round || (roundNum ? `${roundNum}. tur` : ''),
-      home: m.home ? 'Beşiktaş Fuzul İstanbul' : m.rival,
-      away: m.home ? m.rival : 'Beşiktaş Fuzul İstanbul',
+      home: m.home ? 'Beşiktaş Fuzul İstanbul' : rivalName,
+      away: m.home ? rivalName : 'Beşiktaş Fuzul İstanbul',
       hs: m.homeScore,
       as: m.awayScore,
       bjkHome: m.home,
-      rival: m.rival,
+      rival: rivalName,
       org: m.competition,
       pts: m.bjkScore,
       opp: m.oppScore,
@@ -817,7 +935,7 @@ export function syncEuroLeagueStandings(existingStandings, apiBasketbol) {
       return hit ? hit.team : 'Beşiktaş';
     }
     const hit = prevRows.find(r => sameOpponent(r.team, teamName));
-    return hit ? hit.team : teamName;
+    return displayTeamName(hit ? hit.team : teamName, 'basketbol');
   };
 
   const newRows = splits.map((s, i) => ({
@@ -840,24 +958,29 @@ export function syncEuroLeagueStandings(existingStandings, apiBasketbol) {
 
 // Birleşik maç listesinden takım özetini (genel + turnuva bazlı kayıt, form, seri, ortalama) hesaplar.
 export function computeTeamSummary(sport, unified) {
+  const isF = sport === 'futbol';
   const done = (unified || []).filter(m => m.bjkScore != null && m.oppScore != null && m.res != null);
   const byComp = {};
   let g = 0, b = 0, mCnt = 0, pf = 0, pa = 0, pts = 0;
   const seq = [];
   for (const x of done) {
     seq.push(x.res);
-    if (x.res === 'G') { g++; pts += 3; }
-    else if (x.res === 'B') { b++; pts += 1; }
+    if (x.res === 'G') { g++; if (isF) pts += 3; }
+    else if (x.res === 'B') { b++; if (isF) pts += 1; }
     else mCnt++;
     pf += x.bjkScore;
     pa += x.oppScore;
     const c = x.competition || 'Diğer';
-    if (!byComp[c]) byComp[c] = { m: 0, g: 0, b: 0, l: 0, pf: 0, pa: 0, pts: 0 };
+    if (!byComp[c]) {
+      byComp[c] = isF
+        ? { m: 0, g: 0, b: 0, l: 0, pf: 0, pa: 0, pts: 0 }
+        : { m: 0, g: 0, l: 0, pf: 0, pa: 0 };
+    }
     byComp[c].m++;
     byComp[c].pf += x.bjkScore;
     byComp[c].pa += x.oppScore;
-    if (x.res === 'G') { byComp[c].g++; byComp[c].pts += 3; }
-    else if (x.res === 'B') { byComp[c].b++; byComp[c].pts += 1; }
+    if (x.res === 'G') { byComp[c].g++; if (isF) byComp[c].pts += 3; }
+    else if (x.res === 'B' && isF) { byComp[c].b++; byComp[c].pts += 1; }
     else byComp[c].l++;
   }
   const n = done.length;
@@ -869,9 +992,11 @@ export function computeTeamSummary(sport, unified) {
   return {
     sport,
     played: n,
-    g, b, l: mCnt,
+    g,
+    ...(isF ? { b } : {}),
+    l: mCnt,
     pf, pa, diff: pf - pa,
-    ppg: n ? +(sport === 'futbol' ? pts / n : pf / n).toFixed(2) : 0,
+    ppg: n ? +(isF ? pts / n : pf / n).toFixed(2) : 0,
     paAvg: n ? +(pa / n).toFixed(2) : 0,
     form: seq.slice(-5).join(''),
     winStreak,
@@ -879,3 +1004,4 @@ export function computeTeamSummary(sport, unified) {
     byComp,
   };
 }
+
