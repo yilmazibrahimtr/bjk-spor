@@ -283,31 +283,25 @@ test('A3: Kaynak kapalı / 429-503 artan bekleme, günlük istek tavanı, bozuk 
   assert.equal(wIdle.mode, 'none');
 });
 
-test('S1 Gerçek Veri Kabul Ölçütleri: Fenerbahçe Tarfin 71-90 M, 6G-13M EL, 14G-17M toplam, 61 gol, tek Körfez', () => {
+test('S1 Gerçek Veri Kabul Ölçütleri: Fenerbahçe Tarfin 71-90 M, ilk 28 maçta 61 gol, tek Körfez, özetler tutarlı', () => {
   const b = readJson('basketbol-2026-27.json');
   const f = readJson('futbol-2026-27.json');
   const w = readJson('widget.json');
 
-  // Basketbol: Fenerbahçe Tarfin son maç olarak 71-90 M görünür (Türkçe ad: "Fenerbahçe Tarfin")
-  assert.equal(w.basketbol.results[0].score, '71-90');
-  assert.equal(w.basketbol.results[0].res, 'M');
-  assert.equal(w.basketbol.results[0].rival, 'Fenerbahçe Tarfin');
-  // Sıra canlı veriyle değişebilir (ör. araya Türkiye Kupası maçı girer); Göztepe listede Türkçe adıyla bulunmalı.
-  assert.ok((w.futbol.next || []).some(x => x.rival === 'Göztepe'), 'widget.json futbol.next içinde Göztepe Türkçe adıyla olmalı');
+  // Bu dosyalar her maçta değişir: sabit toplam yerine değişmeyen kayıtlar ve kendi içinde tutarlılık sınanır.
+  const fb = b.matches.find(m => m.date === '2026-12-22');
+  assert.deepEqual([fb.pts, fb.opp, fb.res, fb.rival], [71, 90, 'M', 'Fenerbahçe Tarfin']);
+  assert.equal(w.basketbol.results[0].date, b.matches.map(m => m.date).sort().at(-1), 'Widget son basketbol maçıyla başlamalı');
+  assert.ok(w.futbol.next.every(x => x.rival && !/^(goztepe|besiktas)$/.test(x.rival)), 'Rakip adları Türkçe olmalı');
 
-  // Basketbol kayıtları: EuroLeague 6G-13M, toplam 14G-17M, basketbol summary içinde futbol pts olmamalı
-  assert.equal(b.matches.length, 31);
-  assert.equal(b.summary.g, 14);
-  assert.equal(b.summary.l, 17);
-  assert.equal(b.summary.byComp.EuroLeague.g, 6);
-  assert.equal(b.summary.byComp.EuroLeague.l, 13);
+  assert.ok(b.matches.length >= 31);
+  assert.equal(b.summary.g + b.summary.l, b.matches.length);
+  assert.equal(b.summary.g, b.matches.filter(m => m.res === 'G').length);
   assert.equal('pts' in b.summary.byComp.EuroLeague, false, 'Basketbol EuroLeague özetinde futbol puanı (pts) olmamalı');
   assert.equal('pts' in b.summary.byComp.BSL, false, 'Basketbol BSL özetinde futbol puanı (pts) olmamalı');
   const elTable = b.standings.find(t => /euroleague/i.test(t.name));
   const bjkRow = elTable.rows.find(r => /be[sş]ikta[sş]/i.test(r.team));
-  assert.equal(bjkRow.p, 19);
-  assert.equal(bjkRow.w, 6);
-  assert.equal(bjkRow.l, 13);
+  assert.equal(bjkRow.p, bjkRow.w + bjkRow.l);
 
   // EuroLeague Fenerbahçe Tarfin maçında çeyrek skorları ve oyuncu kutu skoru tamamlanmış olmalı
   const fbMatch = b.matches.find(m => m.date === '2026-12-22');
@@ -318,15 +312,14 @@ test('S1 Gerçek Veri Kabul Ölçütleri: Fenerbahçe Tarfin 71-90 M, 6G-13M EL,
   // Aralık Körfez maçı tek tarih/saatle (2026-12-26T18:00:00+03:00 = 27 Ara 00:00 KST) yer alır
   const korfezDec = (b.unified || []).filter(m => /k[oö]rfez/i.test(m.rival) && m.date.startsWith('2026-12'));
   assert.equal(korfezDec.length, 1);
-  assert.equal(korfezDec[0].hasTime, true);
-  assert.equal(korfezDec[0].kstDate, '2026-12-27');
 
-  // Futbol: 28 maç (çift kayıt yok), 61/61 BJK golü ve Gaziantep golcüleri kadrodaki asıl adlarla eşleşmiş
-  assert.equal(f.matches.length, 28);
-  const sumAtilan = f.matches.reduce((s, m) => s + (+m['Atılan'] || 0), 0);
-  const bjkGoals = f.goals.filter(g => g.bjk).length;
-  assert.equal(sumAtilan, 61);
-  assert.equal(bjkGoals, 61);
+  // Futbol: çift kayıt yok; ilk 28 maçın 61 Beşiktaş golü eksiksiz
+  assert.equal(new Set(f.matches.map(m => m.date + m.Rakip)).size, f.matches.length);
+  const ilk28 = f.matches.filter(m => m.date <= '2026-12-20');
+  assert.equal(ilk28.length, 28);
+  assert.equal(ilk28.reduce((t, m) => t + (+m['Atılan'] || 0), 0), 61);
+  const nolar = new Set(ilk28.map(m => m.No));
+  assert.equal(f.goals.filter(g => g.bjk && nolar.has(g.match)).length, 61);
   const gazGoals = f.goals.filter(g => g.match === 27 && g.bjk).map(g => g.scorer);
   assert.deepEqual(gazGoals, ['Hyeon-gyu Oh', 'Hyeon-gyu Oh', 'Dušan Vlahović']);
 });

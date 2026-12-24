@@ -30,6 +30,7 @@ jobs:
           node --check docs/sw.js && \
           node --check scripts/free.js && \
           node --check scripts/tff-kupa.mjs && \
+          node --check scripts/widget-odak.js && \
           node --check scripts/birlestir.mjs && \
           node --check scripts/sync-state.mjs && \
           node --check scripts/check-work.mjs && \
@@ -43,7 +44,7 @@ jobs:
         run: node -e "JSON.parse(require('fs').readFileSync('docs/manifest.json','utf8'))"
 
       - name: Run unit tests
-        run: node --test scripts/birlestir.test.mjs scripts/pro-analiz.test.mjs scripts/free.test.mjs scripts/tff-kupa.test.mjs
+        run: node --test scripts/birlestir.test.mjs scripts/pro-analiz.test.mjs scripts/free.test.mjs scripts/tff-kupa.test.mjs scripts/widget-odak.test.mjs
 
       - name: Verify UI and data integrity
         run: node scripts/verify-ui.mjs && node scripts/verify-data.mjs

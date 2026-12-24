@@ -1074,6 +1074,16 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
   widget.updated = (prevWidget && stable(prevWidget) === stable(widget)) ? (prevWidget.updated || nowIso) : nowIso;
   writeIfChanged('widget.json', widget);
 
+  // TAMGA oyuncu/takım widget'ları: tek yalın dosya. Üretilemezse önceki dosya kalır.
+  try {
+    const { odakVerisi } = require('./widget-odak.js');
+    const onceki = readJSON('widget-odak.json');
+    const odak = { kind: 'widget-odak', surum: 1, ...odakVerisi(current.futbol, current.basketbol, kupa) };
+    if (!odak.f.maclar.length || !odak.f.oyuncular.length) throw new Error('futbol özeti boş');
+    odak.updated = onceki && stable(onceki) === stable(odak) ? onceki.updated || nowIso : nowIso;
+    writeIfChanged('widget-odak.json', odak);
+  } catch (e) { log('widget-odak üretilemedi, önceki dosya korunuyor:', e.message); }
+
   // Temizlik: yalnızca son çıktılarda (widget + güncel sezon dosyaları) geçen yerel PNG'ler kalsın
   const referenced = new Set();
   const scanRefs = o => { for (const m of JSON.stringify(o).matchAll(/img\/([0-9a-f]{14}-\d+\.png)/g)) referenced.add(m[1]); };
