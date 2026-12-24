@@ -35,7 +35,7 @@
       { ico: '▤', label: 'Brifing · Basketbol', sub: 'Son 5 form, H2H, kilit eşleşmeler', attrs: { 'data-briefing-open': 'basketbol', 'data-briefing-rival': '' } }
     ]},
     { title: 'Lig Tabloları', items: [
-      { ico: '☰', label: 'Futbol Ligleri', sub: 'Süper Lig ve Avrupa tabloları', tab: 'futbol-ligleri' },
+      { ico: '☰', label: 'Futbol Ligleri', sub: 'Süper Lig, Avrupa ve Türkiye Kupası', tab: 'futbol-ligleri' },
       { ico: '☰', label: 'Basketbol Ligleri', sub: 'EuroLeague ve BSL tabloları', tab: 'basketbol-ligleri' }
     ]}
   ];

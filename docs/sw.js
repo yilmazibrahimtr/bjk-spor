@@ -1,11 +1,11 @@
-/* BJK Spor — Service Worker (bjk-spor-v1)
+/* BJK Spor — Service Worker (bjk-spor-v2)
    - Uygulama kabuğu: cache-first + arka planda stale-while-revalidate
    - Veri (docs/data/*.json): network-first, captive-portal HTML korumalı
    - Görseller (docs/img/*): cache-first
    - Harici istekler (ESPN live vb.): önbelleğe alma, doğrudan ağa bırak */
 'use strict';
 
-const CACHE_NAME = 'bjk-spor-v1';
+const CACHE_NAME = 'bjk-spor-v2';
 const APP_SHELL = [
   './',
   './index.html',

@@ -1,5 +1,5 @@
 // Ücretsiz fikstür kaynakları:
-//  - Futbol: ESPN'in herkese açık JSON servisi (Süper Lig, UEFA kupaları, kupa maçları; logolar dahil)
+//  - Futbol: ESPN'in herkese açık JSON servisi (Süper Lig, UEFA kupaları; logolar dahil). Türkiye Kupası TFF'den gelir (tff-kupa.mjs).
 //  - Basketbol: EuroLeague'in resmi açık API'si (EuroLeague maçları; armalar dahil)
 // Çıktı, uygulamanın beklediği ortak biçimdedir: { team, teamFixtures, leagues:[{id,name,fixtures,standings}], logos }
 // v2.5 (PR #4): EuroLeague v3 advanced istatistikleri (teamAdvanced / advanced) ve
@@ -7,13 +7,13 @@
 'use strict';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (bjk-spor; herkese acik spor sitesi)', Accept: 'application/json' };
-const DEFAULT_CAPS = { espn: 200, euroleague: 120, drive: 40, other: 100 };
+const DEFAULT_CAPS = { espn: 200, euroleague: 120, drive: 40, tff: 260, other: 100 };
 const reqState = {
   date: new Date().toISOString().slice(0, 10),
   caps: { ...DEFAULT_CAPS },
-  counts: { espn: 0, euroleague: 0, drive: 0, other: 0 },
-  retries: { espn: 0, euroleague: 0, drive: 0, other: 0 },
-  capped: { espn: 0, euroleague: 0, drive: 0, other: 0 },
+  counts: { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 },
+  retries: { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 },
+  capped: { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 },
 };
 
 function sourceOfUrl(url) {
@@ -21,6 +21,7 @@ function sourceOfUrl(url) {
   if (/espn\.com/i.test(u)) return 'espn';
   if (/euroleague\.net/i.test(u)) return 'euroleague';
   if (/drive\.|docs\.google\.com/i.test(u)) return 'drive';
+  if (/\/\/(www\.)?tff\.org/i.test(u)) return 'tff';
   return 'other';
 }
 
@@ -37,16 +38,16 @@ function getRequestReport() {
 function resetRequestReport(caps = null, nowMs = Date.now()) {
   reqState.date = new Date(nowMs).toISOString().slice(0, 10);
   reqState.caps = { ...DEFAULT_CAPS, ...(caps || {}) };
-  reqState.counts = { espn: 0, euroleague: 0, drive: 0, other: 0 };
-  reqState.retries = { espn: 0, euroleague: 0, drive: 0, other: 0 };
-  reqState.capped = { espn: 0, euroleague: 0, drive: 0, other: 0 };
+  reqState.counts = { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 };
+  reqState.retries = { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 };
+  reqState.capped = { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 };
 }
 
 function loadRequestReport(saved, caps = null, nowMs = Date.now()) {
   const today = new Date(nowMs).toISOString().slice(0, 10);
   resetRequestReport(caps, nowMs);
   if (saved && saved.date === today) {
-    for (const k of ['espn', 'euroleague', 'drive', 'other']) {
+    for (const k of ['espn', 'euroleague', 'drive', 'tff', 'other']) {
       reqState.counts[k] = Number(saved.counts && saved.counts[k]) || 0;
       reqState.retries[k] = Number(saved.retries && saved.retries[k]) || 0;
       reqState.capped[k] = Number(saved.capped && saved.capped[k]) || 0;
@@ -195,7 +196,7 @@ function computeBasketSplits(fixtures) {
 // ---------------- ESPN futbol ----------------
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const ESPN_BJK = 1895;
-const ESPN_LEAGUES = [['tur.1', 'Süper Lig'], ['uefa.europa', 'UEFA Avrupa Ligi'], ['uefa.champions', 'UEFA Şampiyonlar Ligi'], ['uefa.europa.conf', 'UEFA Konferans Ligi'], ['tur.cup', 'Türkiye Kupası']];
+const ESPN_LEAGUES = [['tur.1', 'Süper Lig'], ['uefa.europa', 'UEFA Avrupa Ligi'], ['uefa.champions', 'UEFA Şampiyonlar Ligi'], ['uefa.europa.conf', 'UEFA Konferans Ligi']];
 
 function espnEvent(ev, leagueFallback) {
   const c = (ev.competitions && ev.competitions[0]) || {};
@@ -219,7 +220,8 @@ function trLeague(n) {
   if (/europa conference|conference/i.test(n)) return 'UEFA Konferans Ligi';
   if (/europa/i.test(n)) return 'UEFA Avrupa Ligi';
   if (/champions/i.test(n)) return 'UEFA Şampiyonlar Ligi';
-  if (/turkish cup|kupa|cup/i.test(n)) return 'Türkiye Kupası';
+  // Yabancı ülke kupaları (FA Cup, DFB-Pokal, Scottish Cup…) Türkiye Kupası sayılmaz; kupanın kaynağı TFF'dir (tff-kupa.mjs)
+  if (/turkish cup|t[uü]rkiye kupas/i.test(n)) return 'Türkiye Kupası';
   return n;
 }
 async function espnFootball(seasonLabel, log, prev, opts = {}) {
@@ -242,7 +244,7 @@ async function espnFootball(seasonLabel, log, prev, opts = {}) {
   const leaguesTtlMs = (opts && opts.leaguesTtlMs) || 23 * 3600e3;
   const skipLeagues = Boolean(opts && opts.skipLeagues);
   const fresh = (skipLeagues || (prev && prev.leaguesChecked && (Date.now() - Date.parse(prev.leaguesChecked)) < leaguesTtlMs)) && prev && prev.leagues && prev.leagues.length;
-  if (fresh) { out.leagues = prev.leagues; out.leaguesChecked = prev.leaguesChecked; Object.assign(out.logos, prev.logos || {}); }
+  if (fresh) { out.leagues = prev.leagues.filter(l => l.id !== 'tur.cup'); out.leaguesChecked = prev.leaguesChecked; Object.assign(out.logos, prev.logos || {}); }
   else {
     const ids = new Set();
     try {

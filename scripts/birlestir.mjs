@@ -148,6 +148,7 @@ export function normCompetition(name, sport = 'futbol') {
     if (/kupa|cup/i.test(k)) return 'Türkiye Kupası';
     return raw || 'EuroLeague';
   }
+  if (/super (kupa|cup)/i.test(k)) return 'Süper Kupa';
   if (/super lig|turkish super|trendyol/i.test(k) && !/avrupa|uefa|europa|konferans|sampiyon/.test(k)) return 'Süper Lig';
   if (/konferans|conference/i.test(k)) return 'UEFA Konferans Ligi';
   if (/avrupa|europa/i.test(k)) return 'UEFA Avrupa Ligi';
@@ -317,7 +318,8 @@ function normalizeExcelMatch(sport, m, details, updatedFallback) {
     needsReview: Boolean(m.needsReview),
     reviewLabel: m.reviewLabel || null,
     _excelRaw: m,
-    _excelScore: hasScore ? { bjk: bjkScore, opp: oppScore } : null,
+    // Yalnız canlı kaynaktan yazılmış önceki kayıt Excel skoru sayılmaz (düzeltilen skor sahte çelişki üretmesin)
+    _excelScore: hasScore && (!Array.isArray(m.sources) || m.sources.includes('excel')) ? { bjk: bjkScore, opp: oppScore } : null,
   };
 }
 
@@ -373,7 +375,7 @@ function normalizeApiFixture(sport, fx, bjkTeamId, apiSource, apiChecked) {
     awayScore: hasScore ? as : null,
     res: kind === 'finished' ? calcResult(sport, bjkScore, oppScore) : null,
     status,
-    source: apiSource || (sport === 'futbol' ? 'ESPN' : 'EuroLeague'),
+    source: fx.source || apiSource || (sport === 'futbol' ? 'ESPN' : 'EuroLeague'),
     sources: ['api'],
     updated: fx.updated || apiChecked || null,
     apiId: fx.id || null,
@@ -514,6 +516,9 @@ function mergeTwo(base, incoming, nowIso) {
       merged.reviewLabel = null;
     }
   } else if (apScore) {
+    merged.conflict = null;
+    merged.needsReview = false;
+    merged.reviewLabel = null;
     merged.bjkScore = apScore.bjk;
     merged.oppScore = apScore.opp;
     merged.homeScore = merged.home ? apScore.bjk : apScore.opp;
@@ -850,6 +855,7 @@ export function projectSeasonMatches(sport, rawMerged, details = null) {
 
     if (m._excelRaw) {
       const copy = { ...m._excelRaw, ...meta };
+      if (!m.conflict) { delete copy.conflict; delete copy.needsReview; delete copy.reviewLabel; }
       if (isF) {
         copy.Rakip = displayTeamName(copy.Rakip || rivalName, 'futbol');
         copy['Atılan'] = m.bjkScore;

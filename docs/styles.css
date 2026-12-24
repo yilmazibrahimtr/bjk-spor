@@ -2674,3 +2674,36 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--gold-bright);
   margin-bottom: 8px;
 }
+
+/* ---------- Türkiye Kupası ---------- */
+.kp-sekme { display: flex; flex-wrap: wrap; border-radius: 22px; }
+.kp-ozet { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; }
+.kp-kpi b { display: block; font-size: 1.35rem; font-weight: 800; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.kp-kpi span { font-size: .74rem; color: var(--dim); }
+.kp-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px; }
+.kp-mac { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.kp-mac:hover { border-color: var(--line); }
+.kp-mac:focus-visible, .kp-ozel:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
+.kp-mac.bjk { border-color: var(--gold); }
+.kp-takimlar { display: grid; gap: 6px; min-width: 0; }
+.kp-takim { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .86rem; font-weight: 700; }
+.kp-takim > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.kp-takim.elendi { color: var(--dim); font-weight: 500; }
+.kp-skor { flex: 0 0 auto; display: grid; justify-items: end; gap: 1px; text-align: right; }
+.kp-skor b { font-size: 1.02rem; font-weight: 800; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.kp-skor small { font-size: .7rem; color: var(--dim); }
+.kp-dilim { display: grid; grid-template-columns: 58px 1fr 34px; align-items: center; gap: 10px; padding: 5px 0; font-size: .8rem; }
+.kp-dilim i { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.kp-dilim em { display: block; height: 100%; background: var(--gold); }
+.kp-dilim b { text-align: right; font-variant-numeric: tabular-nums; }
+.kp-ozel { display: block; width: 100%; padding: 9px 0; border: 0; border-bottom: 1px solid var(--line-2); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.kp-ozel:last-child { border-bottom: 0; }
+.kp-ozel small { display: block; color: var(--dim); font-size: .72rem; }
+.kp-ozel b { display: block; font-size: .86rem; }
+.kp-kadrolar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.kp-kadrolar h4 { margin: 0 0 4px; font-size: .88rem; }
+.kp-kadro { list-style: none; margin: 6px 0 10px; padding: 0; font-size: .8rem; }
+.kp-kadro li { display: flex; gap: 7px; padding: 3px 0; overflow-wrap: anywhere; }
+.kp-kadro li span { flex: 0 0 22px; text-align: right; color: var(--gold-hi); font-weight: 700; font-variant-numeric: tabular-nums; }
+.kp-kadro.yedek { color: var(--dim); }
+.mc-tl-row.kp-olay { grid-template-columns: 52px minmax(0, 1fr); }
