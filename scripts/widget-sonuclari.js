@@ -14,7 +14,9 @@ function widgetResults(season, limit = Infinity) {
     const fields = football
       ? { rival: match.Rakip, home: match.Saha === 'İç saha', org: match.Organizasyon, round: match.Tur, venue: match.Stadyum }
       : { rival: match.rival, home: match.bjkHome, org: match.org, round: match.roundLabel, venue: match.venue };
-    return [{ date: match.date, ...fields, round: fields.round || '', venue: fields.venue || '',
+    // Widget'taki Seul saati için; saat bilinmiyorsa alan hiç yazılmaz.
+    const saat = match.hasTime && match.dateTime ? { dateTime: match.dateTime } : {};
+    return [{ date: match.date, ...saat, ...fields, round: fields.round || '', venue: fields.venue || '',
       score: `${goals}-${conceded}`, res: (football ? match.Sonuç : match.res) || (goals === conceded ? 'B' : goals > conceded ? 'G' : 'M') }];
   }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
 }
