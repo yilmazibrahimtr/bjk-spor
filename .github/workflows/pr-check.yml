@@ -29,10 +29,17 @@ jobs:
           node --check docs/player-names.js && \
           node --check docs/sw.js && \
           node --check scripts/free.js && \
-          node --check scripts/verify-data.mjs
+          node --check scripts/birlestir.mjs && \
+          node --check scripts/check-work.mjs && \
+          node --check scripts/update.js && \
+          node --check scripts/verify-data.mjs && \
+          node --check scripts/verify-ui.mjs
 
       - name: Validate manifest.json
         run: node -e "JSON.parse(require('fs').readFileSync('docs/manifest.json','utf8'))"
 
-      - name: Verify data and local assets
-        run: node scripts/verify-data.mjs
+      - name: Run unit tests
+        run: node --test scripts/birlestir.test.mjs scripts/pro-analiz.test.mjs
+
+      - name: Verify UI and data integrity
+        run: node scripts/verify-ui.mjs && node scripts/verify-data.mjs

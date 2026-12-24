@@ -1,9 +1,9 @@
-name: Günlük veri güncellemesi (bjk-spor)
+name: Otomatik veri güncellemesi (bjk-spor)
 
 on:
   schedule:
-    # Her gün 07:00 KST (Kore saati) = önceki gün 22:00 UTC
-    - cron: '0 22 * * *'
+    # A3: Saatin 7, 22, 37 ve 52. dakikalarında hızlı "iş var mı" denetimiyle çalışır.
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Depoyu al
         uses: actions/checkout@v4
@@ -28,17 +28,31 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Bağımlılıkları kur (jszip + sharp)
+      - name: Hızlı iş denetimi (check-work)
+        id: check
+        run: node scripts/check-work.mjs --github-output
+
+      - name: İş yoksa hemen çık
+        if: steps.check.outputs.has_work != 'true' && github.event_name != 'workflow_dispatch'
+        run: echo "Güncellenecek iş yok (mode=${{ steps.check.outputs.mode }}) — çıkılıyor."
+
+      - name: Excel bağımlılıklarını kur (yalnız günlük Excel kipinde)
+        if: (steps.check.outputs.needs_excel == 'true' || github.event_name == 'workflow_dispatch')
         run: npm install --no-save --no-package-lock --no-audit --no-fund jszip@3.10.1 sharp@0.33.5
 
-      - name: Verileri güncelle (salt-okunur Drive Excel + canlı ESPN/EuroLeague)
+      - name: Verileri güncelle (birleşik kayıt + maç detayı + canlı kaynaklar)
+        if: steps.check.outputs.has_work == 'true' || github.event_name == 'workflow_dispatch'
         env:
           API_SPORTS_KEY: ${{ secrets.API_SPORTS_KEY }}
+          SYNC_MODE: ${{ github.event_name == 'workflow_dispatch' && 'daily' || steps.check.outputs.mode }}
+          TARGET_MATCHES: ${{ steps.check.outputs.target_matches }}
+          FAIL_ON_STALE_24H: '1'
         run: node scripts/update.js
 
-      - name: Verileri doğrula (sanity check)
+      - name: Verileri doğrula (sanity check + 24 saat bayatlık koruması)
+        if: steps.check.outputs.has_work == 'true' || github.event_name == 'workflow_dispatch'
         id: verify
-        run: node scripts/verify-data.mjs
+        run: node scripts/verify-data.mjs --check-stale
 
       - name: Doğrulama başarısızsa değişiklikleri geri al
         if: steps.verify.outcome == 'failure'
@@ -48,6 +62,7 @@ jobs:
           exit 1
 
       - name: Değişiklik varsa kaydet ve yayınla
+        if: steps.check.outputs.has_work == 'true' || github.event_name == 'workflow_dispatch'
         run: |
           git config user.name "bjk-spor-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -56,6 +71,6 @@ jobs:
             echo "Değişiklik yok — commit atılmadı."
             exit 0
           fi
-          git commit -m "veri: günlük güncelleme ($(TZ=Asia/Seoul date +%Y-%m-%d))"
+          git commit -m "veri: otomatik güncelleme (${{ steps.check.outputs.mode || 'daily' }} · $(TZ=Asia/Seoul date +%Y-%m-%d))"
           git pull --rebase origin main
           git push origin main
