@@ -45,10 +45,16 @@ test('Rakip kutusu: taraf ve skor denetlenir; eksik maç bir kez sorulur, yanlı
   assert.equal(O.rakipKutusu(dokum, 90, 80).reb, 31);
   assert.equal(O.rakipKutusu(dokum, 91, 80), null);
   assert.equal(O.rakipKutusu({ ...dokum, awayCode: 'BBB' }, 90, 80), null);
-  const kayit = { el1: { reb: 1 } }, soru = [];
+  assert.equal(O.rakipKutusu({ ...dokum, homeTotal: { ...t(31), or: 40 } }, 90, 80), null);
+  const kayit = { el1: { reb: 1, skor: '90-80' }, el4: { reb: 1, skor: '70-60' } }, soru = [];
   const mac = (id, org = 'EuroLeague') => ({ apiId: id, org, date: '2026-12-0' + (id || 'el9').slice(2), pts: 90, opp: 80 });
-  const n = await O.rakipleriTamamla(kayit, [mac('el1'), mac('el2'), mac('el3'), mac(null, 'BSL')], async id => { soru.push(id); return id === 'el2' ? dokum : null; });
-  assert.deepEqual([n, soru, Object.keys(kayit)], [1, ['el3', 'el2'], ['el1', 'el2']]);
+  const n = await O.rakipleriTamamla(kayit, [mac('el1'), mac('el2'), mac('el3'), mac('el4'), mac(null, 'BSL')], async id => { soru.push(id); return id === 'el2' ? dokum : null; });
+  assert.deepEqual([n, soru, Object.keys(kayit)], [1, ['el4', 'el3', 'el2'], ['el1', 'el4', 'el2']]);
+});
+test('Yeni sezonda aynı maç kodu eski rakibin değerlerini almaz', () => {
+  const m = { no: 1, date: '2027-10-01', apiId: 'el8', org: 'EuroLeague', bjkHome: true, pts: 80, opp: 70, rival: 'X', team: { Ribaund: 30 } };
+  const d = O.odakVerisi(null, { season: '2027-28', matches: [m], players: [] }, null, oku('el-rakip.json').games);
+  assert.deepEqual(d.b.maclar[0].kr, [['Ribaund', 30, null]]);
 });
 test('Kupa maçı: istatistik yoksa olaylar dakika sırasıyla; kendi kalesine gol karşı tarafa', () => {
   const taraf = o => ({ goals: [], cards: [], in: [], out: [], ...o });

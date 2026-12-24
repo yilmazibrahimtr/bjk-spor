@@ -1079,7 +1079,9 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
     const { odakVerisi, rakipleriTamamla } = require('./widget-odak.js');
     const onceki = readJSON('widget-odak.json');
     // EuroLeague rakip takım toplamları: yalnız eksik maçlar sorulur, kayıt birikir.
-    const elRakip = readJSON('el-rakip.json') || { kind: 'el-rakip', source: 'EuroLeague', games: {} };
+    const elSezon = (current.basketbol && current.basketbol.season) || '';
+    let elRakip = readJSON('el-rakip.json');
+    if (!elRakip || (elSezon && elRakip.season !== elSezon)) elRakip = { kind: 'el-rakip', source: 'EuroLeague', season: elSezon, games: {} };
     try {
       const n = await rakipleriTamamla(elRakip.games, current.basketbol && current.basketbol.matches, id => FREE.euroleagueGameBreakdown(current.basketbol.season, id));
       if (n) { elRakip.updated = nowIso; writeIfChanged('el-rakip.json', elRakip); log(`EuroLeague rakip istatistiği: ${n} maç eklendi`); }

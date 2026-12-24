@@ -76,15 +76,18 @@ function rakipKutusu(d, bjk, opp) {
   if (sayi(ev ? d.homeScore : d.awayScore) !== sayi(bjk) || sayi(ev ? d.awayScore : d.homeScore) !== sayi(opp)) return null;
   const t = ev ? d.awayTotal : d.homeTotal;
   const out = { reb: t.reb, ast: t.ast, p2m: t.p2m, p2a: t.p2a, p3m: t.p3m, p3a: t.p3a, ftm: t.ftm, fta: t.fta, or: t.or, stl: t.stl, to: t.to, blk: t.blkF, pir: t.pir };
-  return Object.values(out).every(x => typeof x === 'number' && Number.isFinite(x)) && out.reb > 0 ? out : null;
+  if (!Object.values(out).every(x => typeof x === 'number' && Number.isFinite(x)) || !(out.reb > 0)) return null;
+  // Tutarsız döküm yazılmaz; yoksa verify-data bütün günlük yayını durdurur.
+  if (out.p2m > out.p2a || out.p3m > out.p3a || out.ftm > out.fta || out.or > out.reb) return null;
+  return { ...out, skor: `${sayi(bjk)}-${sayi(opp)}` };
 }
 
-/** Eksik EuroLeague rakip kutularını tamamlar; çalıştırma başına en çok `sinir` maç sorulur. Yeni kayıt sayısını döndürür. */
-async function rakipleriTamamla(kayit, maclar, dokumAl, sinir = 4) {
+/** Eksik EuroLeague rakip kutularını tamamlar; çalıştırma başına en çok `sinir` maç sorulur. Maç kodu sezonlar arasında tekrar ettiği için kaydın skoru da maçınkiyle aynı olmalıdır. Yeni kayıt sayısını döndürür. */
+async function rakipleriTamamla(kayit, maclar, dokumAl, sinir = 8) {
   let sorulan = 0, eklenen = 0;
   for (const m of (maclar || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))) {
     if (sorulan >= sinir) break;
-    if (m.org !== 'EuroLeague' || !/^el\d+$/.test(m.apiId || '') || m.pts == null || m.opp == null || kayit[m.apiId]) continue;
+    if (m.org !== 'EuroLeague' || !/^el\d+$/.test(m.apiId || '') || m.pts == null || m.opp == null || kayit[m.apiId]?.skor === `${m.pts}-${m.opp}`) continue;
     sorulan++;
     const k = rakipKutusu(await dokumAl(m.apiId), m.pts, m.opp);
     if (k) { kayit[m.apiId] = k; eklenen++; }
@@ -264,6 +267,7 @@ function odakVerisi(f, b, kupa, elRakip) {
   const basketbol = {maclar:[],oyuncular:[],sezon:b?.season || ''};
   if (b?.matches?.length) {
     const maclar = b.matches.filter(m => m.date).slice().sort((a,c) => c.date.localeCompare(a.date));
+    const rakibi = m => { const k = (elRakip || {})[m.apiId]; return k && k.skor === `${m.pts}-${m.opp}` ? k : null; };
     const ortalar = new Map([...new Set(maclar.map(m => m.org))].map(o => [o, turnuvaOrtalamasi(maclar.filter(m => m.org === o))]));
     basketbol.maclar = maclar.map(m => ({
       d:m.date, r:m.rival || '', o:m.org || '',
@@ -271,7 +275,7 @@ function odakVerisi(f, b, kupa, elRakip) {
       h:!!m.bjkHome,
       s:{...dar(m.team,bTakim),g:say(m.pts) ?? say(m.team?.['Atılan sayı']),y:say(m.opp) ?? say(m.team?.['Yenilen sayı'])},
       vs:{g:say(m.opp) ?? say(m.team?.['Yenilen sayı']),y:say(m.pts) ?? say(m.team?.['Atılan sayı'])},
-      ...ek(basketbolKarsilastir(m, (elRakip || {})[m.apiId], ortalar.get(m.org)), null),
+      ...ek(basketbolKarsilastir(m, rakibi(m), ortalar.get(m.org)), null),
       leaders:Object.fromEntries((m.leadersAway||[]).map(q=>{
         const key={'Sayı':'g','Ribaund':'reb','Asist':'ast','PIR':'pir'}[q.k];
         const value = say(q.v);
