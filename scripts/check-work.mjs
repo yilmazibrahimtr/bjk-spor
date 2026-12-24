@@ -108,7 +108,7 @@ export function evaluateWork({
 
   const needsDaily = forceFull || (interrupted && interrupted.mode === 'daily') || ageDailyH >= 23;
   // ENGEL 2: Yalnız otomatik kaynağı olan (apiId) bayat maç fikstür yenilemesini tetikler; BSL tetiklemez!
-  const needsFixtures = needsDaily || (interrupted && interrupted.mode === 'fixtures') || ageApiH >= 11.5 || autoStaleOver4h.length > 0;
+  const needsFixtures = needsDaily || (interrupted && interrupted.mode === 'fixtures') || ageApiH >= 11.5 || autoStaleOver4h.some(s => !/^t\d+$/.test(String(s.apiId))); // kupa (TFF) maçı ESPN fikstürünü tetiklemez
   // Türkiye Kupası: herhangi bir takımın skoru beklenen maçı varsa TFF listesi yoklanır (tek istek)
   const kupaBekleyen = kupaHedefleri(kupa, nowMs);
   const needsMatchPoll = targetMatches.length > 0 || kupaBekleyen.length > 0 || (interrupted && interrupted.mode === 'match-poll');

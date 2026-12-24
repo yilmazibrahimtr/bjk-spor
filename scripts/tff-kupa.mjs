@@ -112,7 +112,15 @@ export function detayTam(m) {
 }
 
 // ---------- Durum ----------
+const KESIN_DK = 130; // başlangıçtan sonra: 90 dk + devre arası + uzatma dakikaları + pay
+const TEYIT_DK = 200; // kesinleşen skor bu ana dek yeniden denetlenir
 const bitti = m => /^(FT|AET|PEN)$/.test(m.status);
+// Penaltıya giden maçta liste 90 dakikanın skorunu verir; uzatmada gol olduysa skor gol listesinden tamamlanır.
+function penaltiSkoru(m) {
+  if (m.status !== 'PEN' || !m.d) return;
+  const [h, a] = golSkoru(m.d);
+  if (h === a && h > m.hs) { m.ft90 = [m.hs, m.as]; m.hs = h; m.as = a; }
+}
 const eleme = tur => !/gru[pb]|lig/i.test(tur || '');
 export function macKaydi(x, onceki, nowMs) {
   const bas = Date.parse(x.date), gecen = (nowMs - bas) / DK;
@@ -123,24 +131,36 @@ export function macKaydi(x, onceki, nowMs) {
     if (x.ekTur === 'AET') m.ft90 = x.skor;
     if (x.ekTur === 'PEN' && x.ek) m.pens = x.ek;
     if (x.ekTur) m.status = x.ekTur;
-    // Maç sürerken girilen skor sonuç sayılmaz; eleme maçında kazananı belli olmayan beraberlik uzatmayı bekler.
-    else m.status = gecen < 115 || (x.skor[0] === x.skor[1] && eleme(x.round) && gecen < 360) ? 'LIVE' : 'FT';
+    else {
+      // Maç sürerken girilen skor sonuç sayılmaz. Eleme maçında 115. dakikadan sonra beraberlik görüldüyse maç uzamıştır:
+      // TFF uzatma/penaltı bilgisini yazana dek (en çok 6 saat) sonuç beklenir.
+      const berabere = x.skor[0] === x.skor[1];
+      if (eleme(x.round) && ((onceki && onceki.uzadi) || (berabere && gecen >= 115)) && gecen < 360) m.uzadi = true;
+      m.status = gecen < KESIN_DK || m.uzadi ? 'LIVE' : 'FT';
+    }
   } else if (gecen > 72 * 60) m.status = 'NA'; // skor hiç yayımlanmadı (oynanmamış/hükmen olabilir; uydurulmaz)
   if (bitti(m)) { const [h, a] = m.pens || [m.hs, m.as]; if (h !== a) m.winner = h > a ? 'home' : 'away'; }
-  if (onceki && onceki.d) { m.d = onceki.d; m.full = detayTam(m); }
+  if (onceki && onceki.d) { m.d = onceki.d; penaltiSkoru(m); m.full = detayTam(m); }
   return m;
 }
 
-// Kupada iş var mı: süresi dolmuş skorsuz maç (100 dk – 10 sa).
+// Kupada iş var mı: skoru beklenen maç (100 dk – 10 sa) ya da yeni kesinleşen skorun teyidi (200. dakikaya dek).
 export function kupaHedefleri(kupa, nowMs) {
-  return ((kupa && kupa.matches) || []).filter(m => (m.status === 'NS' || m.status === 'LIVE') && /T/.test(m.date) && nowMs - Date.parse(m.date) >= 100 * DK && nowMs - Date.parse(m.date) <= 600 * DK);
+  return ((kupa && kupa.matches) || []).filter(m => {
+    if (!/T/.test(m.date)) return false;
+    const gecen = (nowMs - Date.parse(m.date)) / DK;
+    return m.status === 'NS' || m.status === 'LIVE' ? gecen >= 100 && gecen <= 600 : m.status === 'FT' && gecen >= 100 && gecen <= TEYIT_DK;
+  });
 }
 
 const bjk = s => /be[sş]ikta[sş]/i.test(s || '');
 const sezonIcinde = (iso, sezon) => { const y = +String(sezon).slice(0, 4); return iso >= `${y}-07-01` && iso < `${y + 1}-07-01`; };
 
 // getText(url) → sayfanın metni. denendi: { macId: ms } (durum dosyasında saklanır; aynı maç üst üste sorulmaz)
-export async function kupaGuncelle({ prev = null, season, getText, nowMs = Date.now(), kip = 'daily', enFazla = kip === 'daily' ? 130 : 14, denendi = {}, log = () => { } }) {
+export async function kupaGuncelle({ prev = null, season, getText, nowMs = Date.now(), kip = 'daily', enFazla = kip === 'daily' ? 130 : 14, denendi = {}, sureMs = 5 * DK, log = () => { } }) {
+  const basladi = Date.now();
+  // Üç gündür skoru gelmeyen maç bırakılır; TFF kapalıyken de geçerlidir (sonsuz bekleme olmaz)
+  const birak = l => l.map(m => ((m.status === 'NS' || m.status === 'LIVE') && nowMs - Date.parse(m.date) > 72 * SAAT ? { ...m, hs: null, as: null, status: 'NA' } : m));
   const nowIso = new Date(nowMs).toISOString();
   const eski = new Map(((prev && prev.season === season && prev.matches) || []).map(m => [m.id, m]));
   const taban = { kind: 'kupa', season, title: 'Ziraat Türkiye Kupası', source: 'TFF', sourceUrl: KUPA_LISTE };
@@ -150,16 +170,17 @@ export async function kupaGuncelle({ prev = null, season, getText, nowMs = Date.
     if (!liste.length || liste.length < eski.size * 0.5) throw new Error(`TFF listesi eksik (${liste.length} maç, önceki ${eski.size})`);
   } catch (e) {
     log('Türkiye Kupası listesi alınamadı, önceki veri korunuyor:', e.message);
-    return prev ? { ...prev, checked: nowIso, error: String(e.message).slice(0, 160) } : null;
+    return prev ? { ...prev, matches: birak(prev.matches), checked: nowIso, error: String(e.message).slice(0, 160) } : null;
   }
-  const kayit = new Map(eski); // listeden düşen eski tur silinmez
+  // Listeden düşen eski sonuç korunur; oynanmamış kayıt (ör. yeni kimlikle ertelenen maç) silinir
+  const kayit = new Map([...eski].filter(([, m]) => bitti(m)));
   for (const x of liste) {
     const o = eski.get(x.id);
     const y = macKaydi(x, o, nowMs);
     if (o && bitti(o) && y.hs == null) continue; // yayımlanmış sonuç boşa dönmez
     kayit.set(x.id, y);
   }
-  const matches = [...kayit.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1));
+  const matches = birak([...kayit.values()]).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1));
 
   // Detay: önce Beşiktaş, sonra en yeni maçlar. Eksik detay ilk 3 gün 3 saatte bir, sonra 14 güne kadar günde bir denenir.
   const sira = matches.filter(m => {
@@ -171,12 +192,13 @@ export async function kupaGuncelle({ prev = null, season, getText, nowMs = Date.
   }).sort((a, b) => bjk(b.home + b.away) - bjk(a.home + a.away) || (a.date < b.date ? 1 : -1));
   let alinan = 0, hata = 0;
   for (const m of sira.slice(0, enFazla)) {
+    if (Date.now() - basladi > sureMs) { log('Kupa ayrıntıları için süre doldu, kalanı sonraki çalışmada'); break; }
     try {
       const d = macDetayi(await getText(macAdresi(m.id)));
       denendi[m.id] = nowMs;
       const eskiDolu = m.d ? m.d.home.goals.length + m.d.away.goals.length + m.d.home.xi.length : -1;
-      if ((d.home.xi.length || d.venue) && d.home.goals.length + d.away.goals.length + d.home.xi.length >= eskiDolu) { m.d = d; m.full = detayTam(m); alinan++; }
-    } catch (e) { hata++; log('Kupa maç sayfası alınamadı:', m.id, e.message); if (/tavan/.test(e.message) || hata >= 3) break; }
+      if ((d.home.xi.length || d.venue) && d.home.goals.length + d.away.goals.length + d.home.xi.length >= eskiDolu) { m.d = d; penaltiSkoru(m); m.full = detayTam(m); alinan++; }
+    } catch (e) { hata++; if (!/tavan/.test(e.message)) denendi[m.id] = nowMs; log('Kupa maç sayfası alınamadı:', m.id, e.message); if (/tavan/.test(e.message) || hata >= 3) break; }
   }
   for (const id of Object.keys(denendi)) if (!kayit.has(id)) delete denendi[id];
   log(`Türkiye Kupası: ${matches.length} maç, ${matches.filter(bitti).length} sonuç, ${matches.filter(m => m.full).length} tam detay (+${alinan})`);

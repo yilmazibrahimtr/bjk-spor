@@ -287,6 +287,19 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B, kupa
     if (m.bjkScore == null || m.oppScore == null || !m.apiId) continue;
     const matchObj = seasonDoc.matches.find(x => x.date === m.date && norm(x.Rakip) === norm(m.rival)) || null;
     const matchNo = matchObj ? matchObj.No : m.excelNo;
+    const tff = /^t\d+$/.test(String(m.apiId)); // Türkiye Kupası: detay TFF kaydından gelir, ek istek yok
+    const kupaOz = tff ? kupaOzeti(m.apiId) : null;
+    const imza = kupaOz ? crypto.createHash('sha1').update(JSON.stringify([kupaOz.hs, kupaOz.as, kupaOz.goals, kupaOz.cards, kupaOz.substitutions, kupaOz.lineups])).digest('hex').slice(0, 12) : null;
+    if (tff) { // TFF kaydı sonradan düzeldiyse yalnız TFF'den yazılmış goller ve detay yenilenir; Excel'e dokunulmaz
+      const eskiGol = matchNo != null ? seasonDoc.goals.filter(g => g.match === matchNo) : [];
+      const eskiDet = seasonDoc.details[m.date];
+      const degisti = kupaOz ? Boolean(eskiDet && eskiDet.source === 'TFF' && eskiDet.imza !== imza) : eskiGol.length > 0 && eskiGol.length !== m.bjkScore + m.oppScore;
+      if (degisti) {
+        if (eskiGol.every(g => g.source === 'TFF')) seasonDoc.goals = seasonDoc.goals.filter(g => g.match !== matchNo);
+        if (eskiDet && eskiDet.source === 'TFF') delete seasonDoc.details[m.date];
+        changed = true;
+      }
+    }
     const existingGoals = matchNo != null ? seasonDoc.goals.filter(g => g.match === matchNo) : [];
     const expectedTotalGoals = (m.bjkScore || 0) + (m.oppScore || 0);
     const missingGoals = matchNo != null && expectedTotalGoals > 0 && existingGoals.length === 0;
@@ -295,10 +308,9 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B, kupa
     if (!missingGoals && !missingDetail) continue;
 
     let sum = null;
-    const tff = /^t\d+$/.test(String(m.apiId)); // Türkiye Kupası: detay TFF kaydından gelir, ek istek yok
     kaynak = tff ? 'TFF' : 'ESPN';
     try {
-      if (tff) sum = kupaOzeti(m.apiId);
+      if (tff) sum = kupaOz;
       else { sum = await FREE.espnMatchSummary(m.apiId); fetched++; }
     } catch (e) {
       log('ESPN maç özeti alınamadı:', m.apiId, e.message);
@@ -307,6 +319,7 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B, kupa
     if (!sum) continue;
 
     if (missingGoals && Array.isArray(sum.goals) && sum.goals.length) {
+      const yazilan = new Set(); // aynı dakikada (90+2, 90+5) iki gol ayrı sayılır
       for (const g of sum.goals) {
         if (!g.scorer) continue;
         const isBjkGoal = Boolean(g.bjk);
@@ -316,8 +329,9 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B, kupa
           const canonAssist = resolveBjkPlayer(g.assist, m.date, 'asist');
           note = `(${canonAssist})`;
         }
-        const already = seasonDoc.goals.some(x => x.match === matchNo && x.min === g.min && norm(x.scorer) === norm(scorer));
-        if (already) continue;
+        const anahtar = `${g.minText || g.min}|${norm(scorer)}`;
+        if (yazilan.has(anahtar)) continue;
+        yazilan.add(anahtar);
         seasonDoc.goals.push({
           match: matchNo,
           bjk: isBjkGoal,
@@ -385,6 +399,7 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B, kupa
           ...(prevDet || {}),
           sheet: (prevDet && prevDet.sheet) || `${kaynak} Özet`,
           source: kaynak,
+          ...(imza ? { imza } : {}),
           venue: (prevDet && prevDet.venue) || sum.venue || m.venue || '',
           formation: (bjkLineup && bjkLineup.formation) || '',
           cards,
@@ -711,6 +726,8 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
       const getText = async url => {
         if (!ilk) await new Promise(r => setTimeout(r, 700)); // siteye yük bindirme
         ilk = false;
+        // Son 60 istek yalnız skor listesine ayrılır; maç ayrıntıları akşam skorunu engellemesin
+        if (!/pageID=598/.test(url) && FREE.getRequestReport().counts.tff >= 200) throw new Error('tff ayrıntı tavanı doldu (200)');
         const r = await FREE.fetchWithBackoff(url, { source: 'tff', maxRetries: 1, headers: { Accept: 'text/html' } });
         return new TextDecoder('windows-1254').decode(await r.arrayBuffer());
       };

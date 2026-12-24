@@ -49,7 +49,8 @@ test('Liste: tur, tarih (UTC), sade takım adı, uzatma ve penaltı sonucu', () 
 test('Maç sürerken girilen skor sonuç sayılmaz; beraberlikte uzatma beklenir', () => {
   const x = { id: '1', round: '5. Tur', date: '2026-12-24T17:30Z', home: 'A', away: 'B', skor: [1, 0], ekTur: null, ek: null };
   assert.equal(T.macKaydi(x, null, BAS + 80 * 60e3).status, 'LIVE');
-  assert.equal(T.macKaydi(x, null, BAS + 120 * 60e3).status, 'FT');
+  assert.equal(T.macKaydi(x, null, BAS + 116 * 60e3).status, 'LIVE');
+  assert.equal(T.macKaydi(x, null, BAS + 131 * 60e3).status, 'FT');
   assert.equal(T.macKaydi({ ...x, skor: [1, 1] }, null, BAS + 130 * 60e3).status, 'LIVE');
   assert.equal(T.macKaydi({ ...x, skor: [1, 1], round: 'A Grubu' }, null, BAS + 130 * 60e3).status, 'FT');
   assert.equal(T.macKaydi({ ...x, skor: null }, null, BAS + 80 * 3600e3).status, 'NA');
@@ -106,11 +107,41 @@ test('Yarım gol listesi yayımlanmaz, sonraki çalışmada tamamlanır; önce B
 test('Kaynak bozulursa son sağlam veri korunur', async () => {
   const k = await calistir();
   const hata = await calistir({ prev: k, getText: async () => { throw new Error('403'); } });
-  assert.equal(hata.matches, k.matches); assert.match(hata.error, /403/);
+  assert.deepEqual(hata.matches, k.matches); assert.match(hata.error, /403/);
   const bos = await calistir({ prev: k, getText: async () => '<html></html>' });
   assert.equal(bos.matches.length, 4);
   const geri = await calistir({ prev: k, getText: async u => (/598/.test(u) ? liste('-') : '') });
   assert.equal(geri.matches.find(m => m.id === '9').hs, 3, 'Yayımlanmış skor silinmez');
+});
+
+test('Uzatmada atılan gol erken sonuç yapmaz; TFF uzatma skorunu yazınca kesinleşir', () => {
+  const x = { id: '1', round: '5. Tur', date: '2026-12-24T17:30Z', home: 'A', away: 'B', skor: [1, 1], ekTur: null, ek: null };
+  const a = T.macKaydi(x, null, BAS + 118 * 60e3);
+  const b = T.macKaydi({ ...x, skor: [1, 2] }, a, BAS + 140 * 60e3);
+  assert.deepEqual([a.status, b.status, b.winner], ['LIVE', 'LIVE', undefined]);
+  const c = T.macKaydi({ ...x, ekTur: 'AET', ek: [1, 2] }, b, BAS + 170 * 60e3);
+  assert.deepEqual([c.status, c.hs, c.as, c.winner, c.uzadi], ['AET', 1, 2, 'away', undefined]);
+});
+
+test('Ertelenen ve kaynağı kapalı maç sonsuza dek beklemez', async () => {
+  const once = await calistir({ nowMs: BAS - 3600e3, getText: async u => (/598/.test(u) ? liste('-') : '') });
+  const yeniKimlik = await calistir({ prev: once, nowMs: BAS + 5 * 3600e3, getText: async u => (/598/.test(u) ? liste('-').replace('macId=9"', 'macId=99"').replace('24 Aralık', '30 Aralık') : '') });
+  assert.deepEqual(yeniKimlik.matches.filter(m => m.home === 'Beşiktaş').map(m => m.id), ['99']);
+  const kapali = await calistir({ prev: once, nowMs: BAS + 80 * 3600e3, getText: async () => { throw new Error('503'); } });
+  assert.equal(kapali.matches.find(m => m.id === '9').status, 'NA');
+  assert.equal(T.bjkFiksturu(kapali).length, 0);
+});
+
+test('Penaltıya giden maçta uzatma golleri skora girer', async () => {
+  const k = await calistir({ getText: async u => (/598/.test(u) ? liste('1-1', { bilgi: 'Pen', ek: '4-3' }) : /macId=9$/.test(u) ? mac().replace('SEMİH KILIÇSOY,90+4.dk (F)', 'SEMİH KILIÇSOY,1.dk (S)').replace('D DÖRT</a>', 'D DÖRT</a><a id="x_grdTakim2_rptGoller_ctl03_lblGol" href="q">E BEŞ,110.dk (F)</a>') : '') });
+  const m = k.matches.find(x => x.id === '9');
+  assert.deepEqual([m.status, m.hs, m.as, m.ft90, m.pens, m.winner, m.full], ['PEN', 2, 2, [1, 1], [4, 3], 'home', true]);
+});
+
+test('Düzeltilen canlı skor sahte çelişki bırakmaz', () => {
+  const eski = { No: 1, date: '2026-12-24', Organizasyon: 'Türkiye Kupası', Rakip: 'Eskişehirspor', Saha: 'İç saha', 'Atılan': 1, Yenilen: 0, sources: ['api'], source: 'TFF', apiId: 't9' };
+  const { unified } = mergeMatches({ sport: 'futbol', season: '2026-27', excelMatches: [eski], excelFixtures: [], apiFixtures: [{ id: 't9', date: '2026-12-24T17:30Z', status: 'FT', source: 'TFF', league: { name: 'Türkiye Kupası' }, home: { name: 'Beşiktaş' }, away: { name: 'Eskişehirspor' }, hs: 2, as: 1 }], nowIso: '2026-12-24T20:00:00Z' });
+  assert.deepEqual([unified.length, unified[0].bjkScore, unified[0].oppScore, Boolean(unified[0].conflict)], [1, 2, 1, false]);
 });
 
 test('Zamanlama: maçtan 100 dk sonra yoklanır, öncesinde ve bitince iş çıkmaz', async () => {
@@ -119,4 +150,10 @@ test('Zamanlama: maçtan 100 dk sonra yoklanır, öncesinde ve bitince iş çık
   assert.equal(taze(BAS + 60 * 60e3, once).mode, 'none');
   const r = taze(BAS + 105 * 60e3, once);
   assert.equal(r.mode, 'match-poll'); assert.deepEqual(r.targetMatches.map(t => t.apiId), ['t9']);
+  const son = await calistir({ prev: once });
+  assert.ok(taze(BAS + 150 * 60e3, son).hasWork, 'Yeni kesinleşen skor teyit edilir');
+  assert.equal(T.kupaHedefleri(son, BAS + 150 * 60e3).length, 1);
+  assert.equal(T.kupaHedefleri(son, BAS + 215 * 60e3).length, 0, 'Teyit süresi bitince iş çıkmaz');
+  const eskiyen = taze(BAS + 30 * 3600e3, once);
+  assert.notEqual(eskiyen.mode, 'fixtures', 'Skorsuz kupa maçı ESPN fikstür işini tetiklemez');
 });

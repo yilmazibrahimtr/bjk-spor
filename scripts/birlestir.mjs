@@ -318,7 +318,8 @@ function normalizeExcelMatch(sport, m, details, updatedFallback) {
     needsReview: Boolean(m.needsReview),
     reviewLabel: m.reviewLabel || null,
     _excelRaw: m,
-    _excelScore: hasScore ? { bjk: bjkScore, opp: oppScore } : null,
+    // Yalnız canlı kaynaktan yazılmış önceki kayıt Excel skoru sayılmaz (düzeltilen skor sahte çelişki üretmesin)
+    _excelScore: hasScore && (!Array.isArray(m.sources) || m.sources.includes('excel')) ? { bjk: bjkScore, opp: oppScore } : null,
   };
 }
 
@@ -515,6 +516,9 @@ function mergeTwo(base, incoming, nowIso) {
       merged.reviewLabel = null;
     }
   } else if (apScore) {
+    merged.conflict = null;
+    merged.needsReview = false;
+    merged.reviewLabel = null;
     merged.bjkScore = apScore.bjk;
     merged.oppScore = apScore.opp;
     merged.homeScore = merged.home ? apScore.bjk : apScore.opp;
@@ -851,6 +855,7 @@ export function projectSeasonMatches(sport, rawMerged, details = null) {
 
     if (m._excelRaw) {
       const copy = { ...m._excelRaw, ...meta };
+      if (!m.conflict) { delete copy.conflict; delete copy.needsReview; delete copy.reviewLabel; }
       if (isF) {
         copy.Rakip = displayTeamName(copy.Rakip || rivalName, 'futbol');
         copy['Atılan'] = m.bjkScore;
