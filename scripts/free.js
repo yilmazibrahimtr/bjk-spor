@@ -216,13 +216,19 @@ function espnEvent(ev, leagueFallback) {
   };
 }
 function trLeague(n) {
-  if (/turkish super lig|süper lig|super lig/i.test(n)) return 'Süper Lig';
-  if (/europa conference|conference/i.test(n)) return 'UEFA Konferans Ligi';
-  if (/europa/i.test(n)) return 'UEFA Avrupa Ligi';
-  if (/champions/i.test(n)) return 'UEFA Şampiyonlar Ligi';
-  // Yabancı ülke kupaları (FA Cup, DFB-Pokal, Scottish Cup…) Türkiye Kupası sayılmaz; kupanın kaynağı TFF'dir (tff-kupa.mjs)
-  if (/turkish cup|t[uü]rkiye kupas/i.test(n)) return 'Türkiye Kupası';
-  return n;
+  const s = String(n == null ? '' : n).trim();
+  if (!s) return s;
+  // Türkiye Kupası yalnızca açık Türkçe kupa adlarıyla eşleşir (ör. Turkish Cup, Türkiye Kupası, Ziraat Türkiye Kupası, tur.cup).
+  // Kupanın canlı kaynağı TFF'dir (tff-kupa.mjs); yabancı ulusal kupalar (EFL Cup, Carabao Cup, Scottish League Cup,
+  // DFB-Pokal, FA Cup…) 'cup' kelimesi geçse bile Türkiye Kupası sayılmaz.
+  if (/^(tur\.cup|ziraat)$/i.test(s) || /\bturkish cup\b/i.test(s) || /t[uü]rkiye\s*kupas[iı]?/i.test(s) || /\bziraat\b/i.test(s)) return 'Türkiye Kupası';
+  if (/turkish super lig|s[uü]per lig|super lig/i.test(s)) return 'Süper Lig';
+  if (/europa conference|conference/i.test(s)) return 'UEFA Konferans Ligi';
+  // Eski UEFA Kupası (uefa.uefa) ayrı adlandırılır; UEFA Avrupa Ligi sanılmaz ve Türkiye Kupası'na düşmez.
+  if (/^uefa cup$/i.test(s) || /^uefa\.uefa$/i.test(s)) return 'UEFA Kupası';
+  if (/europa/i.test(s)) return 'UEFA Avrupa Ligi';
+  if (/champions/i.test(s)) return 'UEFA Şampiyonlar Ligi';
+  return s;
 }
 async function espnFootball(seasonLabel, log, prev, opts = {}) {
   const out = { sport: 'futbol', source: 'ESPN', season: seasonLabel, team: ESPN_BJK, teamFixtures: [], leagues: [], logos: {}, error: null };
@@ -741,6 +747,9 @@ async function euroleagueGameBreakdown(seasonLabel, gameCode, timeoutMs = 15000)
 }
 
 module.exports = {
+  trLeague,
+  espnEvent,
+  elGame,
   espnFootball,
   euroleague,
   computeSoccerSplits,
