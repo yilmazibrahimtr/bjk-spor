@@ -146,6 +146,18 @@ if (widget) {
   if (!isDateStr(widget.updated)) fail('widget.json: updated geçersiz');
 }
 
+// ---------- 4a. EuroLeague rakip takım toplamları ----------
+if (existsSync(path.join(DATA, 'el-rakip.json'))) {
+  const er = loadJSON('el-rakip.json'); files['el-rakip.json'] = er;
+  if (er) {
+    const l = Object.entries(er.games || {});
+    const bozuk = l.filter(([k, g]) => !/^el\d+$/.test(k) || !['reb', 'ast', 'p2m', 'p2a', 'p3m', 'p3a', 'ftm', 'fta', 'or', 'stl', 'to', 'blk', 'pir'].every(a => Number.isFinite(g && g[a])) || g.p2m > g.p2a || g.p3m > g.p3a || g.ftm > g.fta || g.or > g.reb);
+    if (!l.length) fail('el-rakip.json: maç yok');
+    if (bozuk.length) fail(`el-rakip.json: ${bozuk.length} bozuk kayıt (${bozuk[0][0]})`);
+    info.push(`EuroLeague rakip toplamı: ${l.length} maç`);
+  }
+}
+
 // ---------- 4b. TAMGA oyuncu/takım widget dosyası ----------
 if (existsSync(path.join(DATA, 'widget-odak.json'))) {
   const odak = loadJSON('widget-odak.json'); files['widget-odak.json'] = odak;

@@ -31,18 +31,65 @@ function futbolKarsilastir(team) {
   return out.length ? out : null;
 }
 
-// Basketbolda rakibin takım kutusu kaynakta yok: çeyrekler ve maç liderleri iki taraflı, kalanı yalnız Beşiktaş.
-function basketbolKarsilastir(m) {
+// Basketbol takım satırları: [ad, takım değeri, az olan mı iyi]. Beşiktaş kutusu `m.team`, rakip kutusu `el-rakip.json` alanlarıyla okunur.
+const yuzde = (a, b) => (a != null && b > 0 ? Math.round(1000 * a / b) / 10 : null);
+const BASKET_SATIR = [['Ribaund', k => k.reb], ['Asist', k => k.ast], ['2 sayı %', k => yuzde(k.p2m, k.p2a)], ['3 sayı %', k => yuzde(k.p3m, k.p3a)], ['Serbest atış %', k => yuzde(k.ftm, k.fta)],
+  ['Hücum ribaundu', k => k.or], ['Top çalma', k => k.stl], ['Top kaybı', k => k.to, 1], ['Blok', k => k.blk], ['PIR', k => k.pir]];
+function takimKutusu(t) {
+  const v = k => sayi((t || {})[k]);
+  return { reb: v('Ribaund'), ast: v('Asist'), p2m: v('2S isabet'), p2a: v('2S deneme'), p3m: v('3S isabet'), p3a: v('3S deneme'), ftm: v('SA isabet'), fta: v('SA deneme'),
+    or: v('Hücum rib.'), stl: v('Top çalma'), to: v('Top kaybı'), blk: v('Blok'), pir: v('PIR') };
+}
+/** Aynı turnuvadaki maçların ortalaması; en az üç maç yoksa verilmez. */
+function turnuvaOrtalamasi(maclar) {
+  const kutular = maclar.map(m => takimKutusu(m.team)), out = {};
+  for (const [ad, al] of BASKET_SATIR) {
+    const l = kutular.map(al).filter(x => x != null);
+    if (l.length >= 3) out[ad] = Math.round(10 * l.reduce((a, x) => a + x, 0) / l.length) / 10;
+  }
+  return out;
+}
+
+/** Satır: [ad, Beşiktaş, rakip, az olan mı iyi]. Rakip kutusu yoksa (BSL) rakip null kalır, beşinci alanda Beşiktaş'ın o turnuvadaki ortalaması gelir. */
+function basketbolKarsilastir(m, rakip, ort) {
   const out = [], q = m.quarters, ev = Boolean(m.bjkHome);
   if (q && Array.isArray(q.home) && Array.isArray(q.away)) q.home.forEach((h, i) => { const a = sayi(q.away[i]), hh = sayi(h); if (hh != null && a != null) out.push([i < 4 ? `${i + 1}. çeyrek` : 'Uzatma', ev ? hh : a, ev ? a : hh]); });
   const lider = l => new Map((Array.isArray(l) ? l : []).map(x => [x.k, x]));
   const biz = lider(ev ? m.leadersHome : m.leadersAway), onlar = lider(ev ? m.leadersAway : m.leadersHome);
   for (const [k, x] of biz) { const y = onlar.get(k), a = sayi(x.v), b = y && sayi(y.v); if (a != null && b != null) out.push([`En çok ${/^p[iı]r$/i.test(String(k)) ? 'PIR' : String(k).toLocaleLowerCase('tr')}`, a, b]); }
-  const t = m.team || {};
-  const oran = (i, d) => { const a = sayi(t[i]), b = sayi(t[d]); return a != null && b > 0 ? Math.round(1000 * a / b) / 10 : null; };
-  for (const [ad, v, az] of [['Ribaund', sayi(t.Ribaund)], ['Asist', sayi(t.Asist)], ['2 sayı %', oran('2S isabet', '2S deneme')], ['3 sayı %', oran('3S isabet', '3S deneme')], ['Serbest atış %', oran('SA isabet', 'SA deneme')],
-    ['Hücum ribaundu', sayi(t['Hücum rib.'])], ['Top çalma', sayi(t['Top çalma'])], ['Top kaybı', sayi(t['Top kaybı']), 1], ['Blok', sayi(t.Blok)]]) if (v != null) out.push(az ? [ad, v, null, 1] : [ad, v, null]);
+  const kutu = takimKutusu(m.team);
+  for (const [ad, al, az] of BASKET_SATIR) {
+    const v = al(kutu), r = rakip ? sayi(al(rakip)) : null, o = ort ? ort[ad] : null;
+    if (v == null) continue;
+    if (r != null) out.push(az ? [ad, v, r, 1] : [ad, v, r]);
+    else if (o != null) out.push([ad, v, null, az ? 1 : 0, o]);
+    else out.push(az ? [ad, v, null, 1] : [ad, v, null]);
+  }
   return out.length ? out : null;
+}
+
+/** EuroLeague maç dökümünden rakibin takım toplamı. Skor bizim kayıtla uyuşmuyorsa null. */
+function rakipKutusu(d, bjk, opp) {
+  if (!d || !d.homeTotal || !d.awayTotal) return null;
+  const ev = d.homeCode === 'BES';
+  if (!ev && d.awayCode !== 'BES') return null;
+  if (sayi(ev ? d.homeScore : d.awayScore) !== sayi(bjk) || sayi(ev ? d.awayScore : d.homeScore) !== sayi(opp)) return null;
+  const t = ev ? d.awayTotal : d.homeTotal;
+  const out = { reb: t.reb, ast: t.ast, p2m: t.p2m, p2a: t.p2a, p3m: t.p3m, p3a: t.p3a, ftm: t.ftm, fta: t.fta, or: t.or, stl: t.stl, to: t.to, blk: t.blkF, pir: t.pir };
+  return Object.values(out).every(x => typeof x === 'number' && Number.isFinite(x)) && out.reb > 0 ? out : null;
+}
+
+/** Eksik EuroLeague rakip kutularını tamamlar; çalıştırma başına en çok `sinir` maç sorulur. Yeni kayıt sayısını döndürür. */
+async function rakipleriTamamla(kayit, maclar, dokumAl, sinir = 4) {
+  let sorulan = 0, eklenen = 0;
+  for (const m of (maclar || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))) {
+    if (sorulan >= sinir) break;
+    if (m.org !== 'EuroLeague' || !/^el\d+$/.test(m.apiId || '') || m.pts == null || m.opp == null || kayit[m.apiId]) continue;
+    sorulan++;
+    const k = rakipKutusu(await dokumAl(m.apiId), m.pts, m.opp);
+    if (k) { kayit[m.apiId] = k; eklenen++; }
+  }
+  return eklenen;
 }
 
 // Türkiye Kupası: TFF istatistik yayımlamaz; goller, kartlar ve değişiklikler dakikasıyla gösterilir.
@@ -63,7 +110,7 @@ function kupaOlaylari(kupa, apiId) {
 }
 const ek = (kr, olay) => ({ ...(kr ? { kr } : {}), ...(!kr && olay ? { olay } : {}) });
 
-function odakVerisi(f, b, kupa) {
+function odakVerisi(f, b, kupa, elRakip) {
   const say = x => {
     if (typeof x !== 'number' && (typeof x !== 'string' || !x.trim())) return undefined;
     const n = Number(typeof x === 'string' ? x.trim().replace(/%$/, '').replace(',', '.') : x);
@@ -217,13 +264,14 @@ function odakVerisi(f, b, kupa) {
   const basketbol = {maclar:[],oyuncular:[],sezon:b?.season || ''};
   if (b?.matches?.length) {
     const maclar = b.matches.filter(m => m.date).slice().sort((a,c) => c.date.localeCompare(a.date));
+    const ortalar = new Map([...new Set(maclar.map(m => m.org))].map(o => [o, turnuvaOrtalamasi(maclar.filter(m => m.org === o))]));
     basketbol.maclar = maclar.map(m => ({
       d:m.date, r:m.rival || '', o:m.org || '',
       sc:m.pts != null && m.opp != null ? String(m.pts)+'-'+String(m.opp) : '',
       h:!!m.bjkHome,
       s:{...dar(m.team,bTakim),g:say(m.pts) ?? say(m.team?.['Atılan sayı']),y:say(m.opp) ?? say(m.team?.['Yenilen sayı'])},
       vs:{g:say(m.opp) ?? say(m.team?.['Yenilen sayı']),y:say(m.pts) ?? say(m.team?.['Atılan sayı'])},
-      ...ek(basketbolKarsilastir(m), null),
+      ...ek(basketbolKarsilastir(m, (elRakip || {})[m.apiId], ortalar.get(m.org)), null),
       leaders:Object.fromEntries((m.leadersAway||[]).map(q=>{
         const key={'Sayı':'g','Ribaund':'reb','Asist':'ast','PIR':'pir'}[q.k];
         const value = say(q.v);
@@ -240,4 +288,4 @@ function odakVerisi(f, b, kupa) {
   return {f:futbol,b:basketbol};
 }
 
-module.exports = { odakVerisi, futbolKarsilastir, basketbolKarsilastir, kupaOlaylari };
+module.exports = { odakVerisi, futbolKarsilastir, basketbolKarsilastir, kupaOlaylari, rakipKutusu, rakipleriTamamla };
