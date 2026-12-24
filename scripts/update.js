@@ -1076,9 +1076,17 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
 
   // TAMGA oyuncu/takım widget'ları: tek yalın dosya. Üretilemezse önceki dosya kalır.
   try {
-    const { odakVerisi } = require('./widget-odak.js');
+    const { odakVerisi, rakipleriTamamla } = require('./widget-odak.js');
     const onceki = readJSON('widget-odak.json');
-    const odak = { kind: 'widget-odak', surum: 1, ...odakVerisi(current.futbol, current.basketbol, kupa) };
+    // EuroLeague rakip takım toplamları: yalnız eksik maçlar sorulur, kayıt birikir.
+    const elSezon = (current.basketbol && current.basketbol.season) || '';
+    let elRakip = readJSON('el-rakip.json');
+    if (!elRakip || (elSezon && elRakip.season !== elSezon)) elRakip = { kind: 'el-rakip', source: 'EuroLeague', season: elSezon, games: {} };
+    try {
+      const n = await rakipleriTamamla(elRakip.games, current.basketbol && current.basketbol.matches, id => FREE.euroleagueGameBreakdown(current.basketbol.season, id));
+      if (n) { elRakip.updated = nowIso; writeIfChanged('el-rakip.json', elRakip); log(`EuroLeague rakip istatistiği: ${n} maç eklendi`); }
+    } catch (e) { log('EuroLeague rakip istatistiği alınamadı:', e.message); }
+    const odak = { kind: 'widget-odak', surum: 1, ...odakVerisi(current.futbol, current.basketbol, kupa, elRakip.games) };
     if (!odak.f.maclar.length || !odak.f.oyuncular.length) throw new Error('futbol özeti boş');
     odak.updated = onceki && stable(onceki) === stable(odak) ? onceki.updated || nowIso : nowIso;
     writeIfChanged('widget-odak.json', odak);
