@@ -37,7 +37,7 @@ function basketbolKarsilastir(m) {
   if (q && Array.isArray(q.home) && Array.isArray(q.away)) q.home.forEach((h, i) => { const a = sayi(q.away[i]), hh = sayi(h); if (hh != null && a != null) out.push([i < 4 ? `${i + 1}. çeyrek` : 'Uzatma', ev ? hh : a, ev ? a : hh]); });
   const lider = l => new Map((Array.isArray(l) ? l : []).map(x => [x.k, x]));
   const biz = lider(ev ? m.leadersHome : m.leadersAway), onlar = lider(ev ? m.leadersAway : m.leadersHome);
-  for (const [k, x] of biz) { const y = onlar.get(k), a = sayi(x.v), b = y && sayi(y.v); if (a != null && b != null) out.push([`En çok ${String(k).toLocaleLowerCase('tr') === 'pir' ? 'PIR' : String(k).toLocaleLowerCase('tr')}`, a, b]); }
+  for (const [k, x] of biz) { const y = onlar.get(k), a = sayi(x.v), b = y && sayi(y.v); if (a != null && b != null) out.push([`En çok ${/^p[iı]r$/i.test(String(k)) ? 'PIR' : String(k).toLocaleLowerCase('tr')}`, a, b]); }
   const t = m.team || {};
   const oran = (i, d) => { const a = sayi(t[i]), b = sayi(t[d]); return a != null && b > 0 ? Math.round(1000 * a / b) / 10 : null; };
   for (const [ad, v, az] of [['Ribaund', sayi(t.Ribaund)], ['Asist', sayi(t.Asist)], ['2 sayı %', oran('2S isabet', '2S deneme')], ['3 sayı %', oran('3S isabet', '3S deneme')], ['Serbest atış %', oran('SA isabet', 'SA deneme')],
