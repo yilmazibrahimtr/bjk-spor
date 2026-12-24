@@ -22,6 +22,7 @@
     'lig-basketbol.json': 'ligb',
     'api-futbol.json': 'apiF',
     'api-basketbol.json': 'apiB',
+    'kupa-futbol.json': 'kupa',
   };
   const TABS = ['genel', 'futbol', 'basketbol', 'futbol-ligleri', 'basketbol-ligleri', 'canli'];
 
@@ -393,6 +394,7 @@
     if (key === 'ligf') return !!(data.sl || data.uel);
     if (key === 'ligb') return !!(data.el || data.bsl);
     if (key === 'apiF' || key === 'apiB') return Array.isArray(data.teamFixtures) || Array.isArray(data.leagues);
+    if (key === 'kupa') return Array.isArray(data.matches);
     return true;
   }
   function cacheRead(file) {
@@ -2731,7 +2733,103 @@
       <div class="table-wrap"><table class="mini-table sortable-tbl"><thead><tr><th class="c">#</th>${th('team', 'Takım')}<th class="c">O</th>${cols.map(c => th(c, c)).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
+  // ---------- TÜRKİYE KUPASI (kaynak: TFF · data/kupa-futbol.json) ----------
+  const kupaBitti = m => /^(FT|AET|PEN)$/.test(m.status);
+  const kupaDk = g => (g.m == null ? '' : `${g.m}${g.x ? '+' + g.x : ''}'`);
+  const kupaTurlari = K => [...new Set(K.matches.map(m => m.round))].reverse();
+  function kupaMacSatiri(m) {
+    const map = (D.widget && D.widget.logos) || {};
+    const ek = m.status === 'PEN' ? `Pen. ${m.pens ? m.pens.join('-') : ''}` : m.status === 'AET' ? 'Uzatma' : m.status === 'LIVE' ? 'Oynanıyor' : m.status === 'NA' ? 'Skor yayımlanmadı' : '';
+    const orta = m.hs != null ? `${m.hs}-${m.as}` : m.status === 'NS' ? fTime.format(toDate(m.date)) : '—';
+    const t = (ad, taraf) => `<span class="kp-takim${m.winner && m.winner !== taraf ? ' elendi' : ''}">${crest(ad, map, 'sm')}<span>${esc(ad)}</span></span>`;
+    return `<button type="button" class="kp-mac${isBJK(m.home + ' ' + m.away) ? ' bjk' : ''}" data-open-kupa="${esc(m.id)}">
+      <span class="kp-takimlar">${t(m.home, 'home')}${t(m.away, 'away')}</span>
+      <span class="kp-skor"><b>${orta}</b>${ek ? `<small>${esc(ek)}</small>` : ''}<small>${esc(dayLabel(m.date, false))}</small></span>
+    </button>`;
+  }
+  function kupaMaclarRegion() {
+    const K = D.kupa; if (!K) return '';
+    const q = norm(sq('kupa'));
+    if (q) {
+      const l = K.matches.filter(m => norm(m.home).includes(q) || norm(m.away).includes(q) || (m.d && [...m.d.home.xi, ...m.d.home.sub, ...m.d.away.xi, ...m.d.away.sub].some(p => norm(p.n).includes(q)))).slice().reverse();
+      return l.length ? `<p class="small dim">${l.length} maç</p><div class="kp-liste">${l.slice(0, 40).map(kupaMacSatiri).join('')}</div>` : '<p class="dim small empty-msg">Bu aramayla eşleşen maç yok.</p>';
+    }
+    const turlar = kupaTurlari(K);
+    const tur = turlar.includes(state.kupaTur) ? state.kupaTur : turlar[0];
+    const l = K.matches.filter(m => m.round === tur);
+    return `<div class="chips" role="tablist" aria-label="Kupa turları">${turlar.map(t => `<button type="button" class="chip sm ${t === tur ? 'active' : ''}" data-kupa-tur="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <div class="kp-liste">${l.map(kupaMacSatiri).join('')}</div>`;
+  }
+  function renderKupa(altSekme) {
+    const K = D.kupa;
+    if (!K || !Array.isArray(K.matches)) return altSekme + missingCard('kupa-futbol.json');
+    const S = K.stats || {};
+    const map = (D.widget && D.widget.logos) || {};
+    const bul = id => K.matches.find(m => m.id === id);
+    const benim = K.matches.filter(m => isBJK(m.home) || isBJK(m.away));
+    const golcu = (S.scorers || []).slice(0, 20);
+    const ozel = [['Farklı skor', bul(S.biggest)], ['En gollü maç', bul(S.mostGoals)], ['En erken gol', S.fastest && bul(S.fastest.id), S.fastest && `${S.fastest.n} · ${kupaDk(S.fastest)}`], ...(S.hatTricks || []).slice(0, 3).map(h => [`${h.g} gollü oyuncu`, bul(h.id), `${h.n} (${h.t})`])].filter(x => x[1]);
+    const dilimAd = ['1-15', '16-30', '31-45', '46-60', '61-75', '76-90+', 'Uzatma'];
+    const enDilim = Math.max(1, ...(S.slices || [0]));
+    const golVar = (S.slices || []).some(Boolean);
+    const kpi = (v, l) => `<div class="kp-kpi"><b>${v}</b><span>${l}</span></div>`;
+    return `${altSekme}
+      <div class="section-title"><h2>${esc(K.title || 'Türkiye Kupası')}</h2><span class="hint">Kaynak: TFF${K.checked ? ' · son denetim: ' + dayTimeLabel(K.checked) : ''}</span></div>
+      <div class="card"><div class="kp-ozet">${kpi(S.played || 0, 'oynanan maç')}${kpi(S.goals || 0, 'gol')}${kpi(S.played ? nf(S.goals / S.played, 2) : '—', 'gol / maç')}${kpi((S.aet || 0) + (S.pens || 0), 'uzayan maç')}${kpi(S.pens || 0, 'penaltıyla biten')}</div></div>
+      ${benim.length ? `<div class="section-title"><h2>Beşiktaş’ın kupa yolu</h2></div><div class="card"><div class="kp-liste">${benim.map(kupaMacSatiri).join('')}</div></div>` : ''}
+      <div class="section-title"><h2>Bütün maçlar</h2><span class="hint">maça dokununca kadrolar ve olaylar açılır</span></div>
+      <div class="sticky-search">${searchBox('kupa', 'Takım veya oyuncu ara…')}</div>
+      <div class="card" data-search-out="kupa">${kupaMaclarRegion()}</div>
+      ${golcu.length ? `<div class="section-title"><h2>Kupa gol krallığı</h2><span class="hint">${S.detailed || 0} / ${S.played || 0} maçın gol ayrıntısı işlendi</span></div>
+      <div class="card"><div class="leader-grid">${golcu.map((o, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm">${esc(o.n)} <small>${esc(o.t)}</small></span><span class="val">${o.g} <small>gol${o.p ? ` (${o.p} pen)` : ''} · ${o.m} maç</small></span></div>`).join('')}</div></div>` : ''}
+      <div class="grid grid-2" style="margin-top:16px; align-items:start">
+        ${golVar ? `<div class="card"><div class="card-head"><h3>Goller ne zaman geliyor?</h3><span class="sub">dakika aralığı</span></div>${S.slices.map((v, i) => `<div class="kp-dilim"><span>${dilimAd[i]}</span><i><em style="width:${Math.round(v / enDilim * 100)}%"></em></i><b>${v}</b></div>`).join('')}</div>` : ''}
+        ${ozel.length ? `<div class="card"><div class="card-head"><h3>Kupanın öne çıkanları</h3></div>${ozel.map(([b, m, ek]) => `<button type="button" class="kp-ozel" data-open-kupa="${esc(m.id)}"><small>${esc(b)}</small><b>${esc(ek || `${m.home} ${m.hs}-${m.as} ${m.away}`)}</b>${ek ? `<span class="small dim">${esc(`${m.home} ${m.hs}-${m.as} ${m.away}`)}</span>` : ''}</button>`).join('')}</div>` : ''}
+        ${(S.cards || []).length ? `<div class="card"><div class="card-head"><h3>En çok kart görenler</h3></div>${S.cards.slice(0, 10).map((o, i) => `<div class="leader-item"><span class="rk">${i + 1}</span><span class="nm">${esc(o.n)} <small>${esc(o.t)}</small></span><span class="val">${o.s ? `${o.s} sarı` : ''}${o.s && o.k ? ' · ' : ''}${o.k ? `${o.k} kırmızı` : ''}</span></div>`).join('')}</div>` : ''}
+        ${(S.teams || []).length ? `<div class="card"><div class="card-head"><h3>Takımların kupa karnesi</h3><span class="sub">ilk 16</span></div><div class="table-wrap"><table class="mini-table"><thead><tr><th>Takım</th><th class="c">O</th><th class="c">Tur</th><th class="c">A</th><th class="c">Y</th></tr></thead><tbody>${S.teams.slice(0, 16).map(t => `<tr class="${isBJK(t.t) ? 'bjk' : ''}"><td><span class="team-cell">${crest(t.t, map, 'sm')}<span class="nm">${esc(t.t)}</span></span></td><td class="c">${t.m}</td><td class="c">${t.w}</td><td class="c">${t.gf}</td><td class="c">${t.ga}</td></tr>`).join('')}</tbody></table></div><p class="small dim tight">Tur: kazanılan kupa maçı. Penaltı atışları gol sayılmaz.</p></div>` : ''}
+      </div>
+      <p class="small dim">Veriler TFF’nin resmî maç sayfalarından otomatik alınır. TFF asist, şut ve topla oynama yayımlamaz.</p>`;
+  }
+  function kupaDrawerHtml(id) {
+    const m = D.kupa && D.kupa.matches.find(x => x.id === String(id));
+    const kapat = '<button type="button" class="drawer-close" data-close-drawer aria-label="Kapat">×</button>';
+    if (!m) return `<div class="drawer-top"><div class="drawer-title"><h2>Kupa maçı</h2></div>${kapat}</div><div class="drawer-section"><p class="dim small">Bu maçın kaydı bulunamadı.</p></div>`;
+    const map = (D.widget && D.widget.logos) || {};
+    const d = m.d;
+    const durum = { FT: 'Maç Sonucu', AET: 'Uzatma Sonucu', PEN: 'Penaltılarla Bitti', LIVE: 'Oynanıyor', NA: 'Skor Yayımlanmadı', NS: 'Yaklaşan Maç' }[m.status] || '';
+    const notlar = [m.ft90 ? `90 dk: ${m.ft90.join('-')}` : '', m.pens ? `Penaltılar: ${m.pens.join('-')}` : '', m.winner ? `Turu geçen: ${m[m.winner]}` : ''].filter(Boolean).join(' · ');
+    const olay = [];
+    if (d) for (const taraf of ['home', 'away']) {
+      const t = d[taraf];
+      t.goals.forEach(g => { if (g.t !== 'S') olay.push([g, taraf, `⚽ <b>${esc(g.n)}</b>${{ P: ' (penaltı)', K: ' (kendi kalesine)', H: ' (kafa)' }[g.t] || ''}`]); });
+      t.cards.forEach(c => olay.push([c, taraf, `${c.t === 'S' ? '🟨' : '🟥'} ${esc(c.n)}`]));
+      const dk = [...new Set(t.in.concat(t.out).map(x => x.m))];
+      dk.forEach(k => { const g = t.in.filter(x => x.m === k), c = t.out.filter(x => x.m === k); olay.push([(g[0] || c[0]), taraf, `🔁 ${g.map(x => esc(x.n)).join(', ')}${c.length ? ` <span class="dim">çıkan: ${c.map(x => esc(x.n)).join(', ')}</span>` : ''}`]); });
+    }
+    olay.sort((a, b) => (a[0].m || 0) - (b[0].m || 0) || (a[0].x || 0) - (b[0].x || 0));
+    const kadro = taraf => { const t = d[taraf]; const s = l => l.map(p => `<li><span>${p.no ?? ''}</span>${esc(p.n)}</li>`).join(''); return `<div><h4>${esc(m[taraf])}</h4>${t.coach ? `<p class="small dim">Teknik sorumlu: ${esc(t.coach)}</p>` : ''}<ul class="kp-kadro">${s(t.xi)}</ul><p class="eyebrow">Yedekler</p><ul class="kp-kadro yedek">${s(t.sub)}</ul></div>`; };
+    return `<div class="drawer-top"><div class="drawer-title"><h2>Maç Merkezi</h2></div>${kapat}</div>
+      <div class="mc-hero"><div class="mc-side">${crest(m.home, map, 'lg')}<b>${esc(m.home)}</b></div>
+        <div class="mc-center"><span class="tour-pill">${tourLogo('Türkiye Kupası', 'sm')}Türkiye Kupası · ${esc(m.round)}</span>
+          <div class="mc-score">${m.hs != null ? `<span>${m.hs}</span><span class="dash">–</span><span>${m.as}</span>` : '<span class="vs">VS</span>'}</div>
+          <span class="mc-status ${kupaBitti(m) ? 'done' : 'up'}">${durum}</span>
+          <div class="small dim">${esc(dayTimeLabel(m.date))}${d && d.venue ? ' · ' + esc(d.venue) : ''}</div>${notlar ? `<div class="small dim">${esc(notlar)}</div>` : ''}</div>
+        <div class="mc-side">${crest(m.away, map, 'lg')}<b>${esc(m.away)}</b></div></div>
+      ${olay.length ? `<div class="drawer-section"><p class="eyebrow">Maçın akışı</p><div class="mc-timeline">${olay.map(([x, taraf, h]) => `<div class="mc-tl-row kp-olay ${isBJK(m[taraf]) || (!isBJK(m.home + m.away) && taraf === 'home') ? 'bjk' : 'opp'}"><span class="mc-min">${kupaDk(x)}</span><span class="mc-ev-txt">${h} <small class="dim">${esc(m[taraf])}</small></span></div>`).join('')}</div></div>` : ''}
+      ${d && (d.home.xi.length || d.away.xi.length) ? `<div class="drawer-section"><p class="eyebrow">Kadrolar</p><div class="kp-kadrolar">${kadro('home')}${kadro('away')}</div></div>` : ''}
+      ${d && d.refs.length ? `<div class="drawer-section"><p class="eyebrow">Hakemler</p><p class="small">${d.refs.map(r => `${esc(r.n)} <span class="dim">(${esc(r.r)})</span>`).join(' · ')}</p></div>` : ''}
+      ${kupaBitti(m) && !m.full ? '<div class="drawer-section"><p class="small dim">Maç ayrıntısı TFF’de henüz tamamlanmamış; yayımlandıkça kendiliğinden eklenir.</p></div>' : ''}
+      <div class="drawer-section"><p class="small dim">Kaynak: <a href="https://www.tff.org/Default.aspx?pageID=29&amp;macId=${esc(m.id)}" target="_blank" rel="noopener">TFF maç sayfası</a></p></div>`;
+  }
+
   function renderFutbolLigi() {
+    const altSekme = k => `<div class="subtabs kp-sekme" role="tablist" aria-label="Futbol ligleri">
+        <button type="button" class="subtab ${k === 'sl' ? 'active' : ''}" data-lig-f="sl">Süper Lig</button>
+        <button type="button" class="subtab ${k === 'uel' ? 'active' : ''}" data-lig-f="uel">UEFA Avrupa Ligi</button>
+        <button type="button" class="subtab ${k === 'tk' ? 'active' : ''}" data-lig-f="tk">Türkiye Kupası</button>
+        ${k === 'tk' ? '' : '<button type="button" class="subtab" data-team-h2h-open="futbol" style="margin-left:auto">⚔ Takım Karşılaştır</button>'}
+      </div>`;
+    if (state.ligF === 'tk') return renderKupa(altSekme('tk'));
     const LF = D.ligf;
     if (!LF) return missingCard('lig-futbol.json');
     const key = LF[state.ligF] ? state.ligF : (LF.sl ? 'sl' : Object.keys(LF)[0]);
@@ -2773,11 +2871,7 @@
       </button>`).join('');
     const searching = !!norm(sq('flig'));
     return `
-      <div class="subtabs" role="tablist" aria-label="Futbol ligleri">
-        <button type="button" class="subtab ${key === 'sl' ? 'active' : ''}" data-lig-f="sl">Süper Lig</button>
-        <button type="button" class="subtab ${key === 'uel' ? 'active' : ''}" data-lig-f="uel">UEFA Avrupa Ligi</button>
-        <button type="button" class="subtab" data-team-h2h-open="futbol" style="margin-left:auto">⚔ Takım Karşılaştır</button>
-      </div>
+      ${altSekme(key)}
       <div class="section-title"><h2>${esc(L.title || ligLabel(key))}</h2><span class="hint">${esc(L.note || '')}${L.modified ? ' · güncelleme: ' + dayLabel(L.modified) : ''}</span></div>
       <div class="sticky-search">${searchBox('flig', 'Kulüp, oyuncu, teknik adam veya şehir ara…')}</div>
       <div data-search-out="flig">${ligFSearchRegion()}</div>
@@ -3784,6 +3878,10 @@
       const matches = (F && F.matches) || [];
       let m = matches.find(x => x.date === mKey || String(x.No) === String(mKey));
       let apiFx = m ? findEspnMatchFor(m) : ((D.apiF && D.apiF.teamFixtures) || []).find(f => String(f.id) === String(mKey) || String(f.date || '').slice(0, 10) === String(mKey).slice(0, 10));
+      // Türkiye Kupası maçı: Excel'de puanlı detay yoksa TFF kaydı gösterilir
+      const kupaMaci = D.kupa && D.kupa.matches.find(x => (isBJK(x.home) || isBJK(x.away)) && (m ? String(m.apiId || '') === 't' + x.id : (!apiFx && (mKey === 't' + x.id || String(x.date).slice(0, 10) === String(mKey).slice(0, 10)))));
+      const kupaDet = m && D.futbol.details && D.futbol.details[m.date];
+      if (kupaMaci && (!kupaDet || kupaDet.source === 'TFF')) return kupaDrawerHtml(kupaMaci.id);
       if (!m && !apiFx) {
         return `<div class="drawer-top"><div class="drawer-title"><h2>Maç Merkezi</h2></div><button type="button" class="drawer-close" data-close-drawer aria-label="Kapat">×</button></div><div class="drawer-section"><p class="dim small">Bu maç için yerel kayıt bulunamadı.</p></div>`;
       }
@@ -3860,7 +3958,7 @@
       let playersHtml = '';
       if (det && Array.isArray(det.players) && det.players.length) {
         const tab = state.mcfTab || 'ozet';
-        const isEspnOnly = det.source === 'ESPN';
+        const isEspnOnly = det.source === 'ESPN' || det.source === 'TFF';
         const mcfDefs = {
           ozet: [
             ['min', 'Dk', s => s['Dakika'], v => v != null ? v + "'" : '—'],
@@ -4641,6 +4739,7 @@ ${(() => {
     const dr = state.drawer;
     if (!dr) return '';
     if (dr.type === 'briefing') return window.ProAnaliz ? window.ProAnaliz.renderPreMatchBriefingHtml(D, dr.sport, dr.rival) : '';
+    if (dr.type === 'kupa') return kupaDrawerHtml(dr.id);
     if (dr.type === 'match') return matchCenterDrawerHtml(dr.sport, dr.key);
     if (dr.type === 'eplayer') return entityPlayerDrawerHtml(dr.sport, dr.name, dr.team || '');
     if (dr.type === 'eteam') return entityTeamDrawerHtml(dr.sport, dr.team);
@@ -4687,6 +4786,7 @@ ${(() => {
     bSquad: () => bSquadRegion(),
     bFix: () => bFixRegion(),
     flig: () => ligFSearchRegion(),
+    kupa: () => kupaMaclarRegion(),
     blig: () => ligBSearchRegion(),
     blPlayers: () => blPlayersRegion(),
     apiFFixture: () => apiFFixtureRegion(),
@@ -4885,6 +4985,8 @@ ${(() => {
     }
     const tab = t.closest('[data-tab]'); if (tab) { setTab(tab.dataset.tab); return; }
     const goto = t.closest('[data-goto]'); if (goto) { setTab(goto.dataset.goto); return; }
+    const kpt = t.closest('[data-kupa-tur]'); if (kpt) { state.kupaTur = kpt.dataset.kupaTur; updateSearchRegion('kupa'); return; }
+    const kpm = t.closest('[data-open-kupa]'); if (kpm) { openDrawer({ type: 'kupa', id: kpm.dataset.openKupa }, !!state.drawer); return; }
     const lf = t.closest('[data-lig-f]'); if (lf) { state.ligF = lf.dataset.ligF; state.fLeader = 0; state.fScatter[lf.dataset.ligF] = state.fScatter[lf.dataset.ligF] || { x: 'xG', y: 'Atılan' }; render(); return; }
     const lb = t.closest('[data-lig-b]'); if (lb) { state.ligB = lb.dataset.ligB; state.blMetric = 'pts'; state.blSort = { key: 'pts', dir: -1 }; state.blPlayersLimit = 120; render(); return; }
     const ff = t.closest('[data-filter-f]'); if (ff) { state.filterF = ff.dataset.filterF; render(); return; }

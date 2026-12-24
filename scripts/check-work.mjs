@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeMatches, parseTimestampMs } from './birlestir.mjs';
 import { DEFAULT_STATE_PATH, loadSyncState } from './sync-state.mjs';
+import { bjkFiksturu, kupaHedefleri } from './tff-kupa.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'docs', 'data');
@@ -31,6 +32,7 @@ export function evaluateWork({
   apiF = null,
   apiB = null,
   ligB = null,
+  kupa = null,
   index = null,
   syncState = null,
   forceFull = false,
@@ -51,7 +53,7 @@ export function evaluateWork({
       season: (seasonDoc && seasonDoc.season) || '2026-27',
       excelMatches: (seasonDoc && seasonDoc.matches) || [],
       excelFixtures: (seasonDoc && seasonDoc.fixtures) || [],
-      apiFixtures: (apiDoc && apiDoc.teamFixtures) || [],
+      apiFixtures: [...((apiDoc && apiDoc.teamFixtures) || []), ...(sport === 'futbol' ? bjkFiksturu(kupa) : [])],
       bjkTeamId: apiDoc && apiDoc.team,
       apiSource: apiDoc && apiDoc.source,
       apiChecked: apiDoc && apiDoc.checked,
@@ -107,7 +109,9 @@ export function evaluateWork({
   const needsDaily = forceFull || (interrupted && interrupted.mode === 'daily') || ageDailyH >= 23;
   // ENGEL 2: Yalnız otomatik kaynağı olan (apiId) bayat maç fikstür yenilemesini tetikler; BSL tetiklemez!
   const needsFixtures = needsDaily || (interrupted && interrupted.mode === 'fixtures') || ageApiH >= 11.5 || autoStaleOver4h.length > 0;
-  const needsMatchPoll = targetMatches.length > 0 || (interrupted && interrupted.mode === 'match-poll');
+  // Türkiye Kupası: herhangi bir takımın skoru beklenen maçı varsa TFF listesi yoklanır (tek istek)
+  const kupaBekleyen = kupaHedefleri(kupa, nowMs);
+  const needsMatchPoll = targetMatches.length > 0 || kupaBekleyen.length > 0 || (interrupted && interrupted.mode === 'match-poll');
 
   let mode = 'none';
   if (needsDaily) mode = 'daily';
@@ -125,6 +129,7 @@ export function evaluateWork({
     resuming,
     completedSteps,
     targetMatches,
+    kupaBekleyen: kupaBekleyen.length,
     staleOver4h: [...autoStaleOver4h, ...manualStaleOver4h],
     autoStaleOver4h,
     manualStaleOver4h,
@@ -151,12 +156,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     apiF: readJSON('api-futbol.json'),
     apiB: readJSON('api-basketbol.json'),
     ligB: readJSON('lig-basketbol.json'),
+    kupa: readJSON('kupa-futbol.json'),
     index: readJSON('index.json'),
     syncState,
     forceFull,
   });
 
-  console.log(`[check-work] hasWork=${res.hasWork} mode=${res.mode} resuming=${res.resuming} needsExcel=${res.needsExcel} targets=${res.targetMatches.length} autoStale4h=${res.autoStaleOver4h.length} manualStale4h=${res.manualStaleOver4h.length} stale24h=${res.staleOver24h.length} (api=${res.ageApiH}sa, daily=${res.ageDailyH}sa)`);
+  console.log(`[check-work] hasWork=${res.hasWork} mode=${res.mode} resuming=${res.resuming} needsExcel=${res.needsExcel} targets=${res.targetMatches.length} kupa=${res.kupaBekleyen} autoStale4h=${res.autoStaleOver4h.length} manualStale4h=${res.manualStaleOver4h.length} stale24h=${res.staleOver24h.length} (api=${res.ageApiH}sa, daily=${res.ageDailyH}sa)`);
   if (res.targetMatches.length) {
     console.log('[check-work] hedef maçlar:', res.targetMatches.map(t => `${t.sport}:${t.apiId}(${t.rival})`).join(', '));
   }

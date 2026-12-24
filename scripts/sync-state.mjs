@@ -23,9 +23,9 @@ export function emptySyncState(nowMs = Date.now()) {
     inProgress: null,
     requests: {
       date: today,
-      counts: { espn: 0, euroleague: 0, drive: 0, other: 0 },
-      retries: { espn: 0, euroleague: 0, drive: 0, other: 0 },
-      capped: { espn: 0, euroleague: 0, drive: 0, other: 0 },
+      counts: { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 },
+      retries: { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 },
+      capped: { espn: 0, euroleague: 0, drive: 0, tff: 0, other: 0 },
     },
   };
 }

@@ -116,6 +116,23 @@ if (apiB) {
   if (apiB.error) warn(`api-basketbol.json: ${apiB.error}`);
 }
 
+// ---------- 3b. Türkiye Kupası (TFF) ----------
+if (existsSync(path.join(DATA, 'kupa-futbol.json'))) {
+  const kupa = loadJSON('kupa-futbol.json'); files['kupa-futbol.json'] = kupa;
+  if (kupa) {
+    if (!Array.isArray(kupa.matches) || !kupa.matches.length) fail('kupa-futbol.json: maç listesi boş');
+    else {
+      const ids = new Set(kupa.matches.map(m => m.id));
+      if (ids.size !== kupa.matches.length) fail('kupa-futbol.json: tekrar eden maç kimliği');
+      const bozuk = kupa.matches.filter(m => !m.home || !m.away || !isDateStr(m.date) || (/^(FT|AET|PEN)$/.test(m.status) && (!Number.isInteger(m.hs) || !Number.isInteger(m.as))));
+      if (bozuk.length) fail(`kupa-futbol.json: ${bozuk.length} bozuk maç kaydı (${bozuk[0].id})`);
+      info.push(`Türkiye Kupası: ${kupa.matches.length} maç, ${kupa.matches.filter(m => m.full).length} tam detay`);
+    }
+    if (kupa.source !== 'TFF') fail('kupa-futbol.json: kaynak belirtilmemiş');
+    if (kupa.error) warn(`kupa-futbol.json: ${kupa.error}`);
+  }
+}
+
 // ---------- 4. Widget ----------
 const widget = loadJSON('widget.json'); files['widget.json'] = widget;
 if (widget) {

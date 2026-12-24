@@ -148,6 +148,7 @@ export function normCompetition(name, sport = 'futbol') {
     if (/kupa|cup/i.test(k)) return 'Türkiye Kupası';
     return raw || 'EuroLeague';
   }
+  if (/super (kupa|cup)/i.test(k)) return 'Süper Kupa';
   if (/super lig|turkish super|trendyol/i.test(k) && !/avrupa|uefa|europa|konferans|sampiyon/.test(k)) return 'Süper Lig';
   if (/konferans|conference/i.test(k)) return 'UEFA Konferans Ligi';
   if (/avrupa|europa/i.test(k)) return 'UEFA Avrupa Ligi';
@@ -373,7 +374,7 @@ function normalizeApiFixture(sport, fx, bjkTeamId, apiSource, apiChecked) {
     awayScore: hasScore ? as : null,
     res: kind === 'finished' ? calcResult(sport, bjkScore, oppScore) : null,
     status,
-    source: apiSource || (sport === 'futbol' ? 'ESPN' : 'EuroLeague'),
+    source: fx.source || apiSource || (sport === 'futbol' ? 'ESPN' : 'EuroLeague'),
     sources: ['api'],
     updated: fx.updated || apiChecked || null,
     apiId: fx.id || null,

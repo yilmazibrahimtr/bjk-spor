@@ -240,17 +240,18 @@ function addFootballDetails(data) {
 // A2 + ENGEL 3 yardımcısı: ESPN tek maç özetinden eksik futbol gol ve detaylarını tamamlar.
 // Tüm Beşiktaş oyuncu adları (gol, asist, kadro, kart, değişiklik) kadrodaki asıl ada eşlenir;
 // eşleşmeyen adlar "kontrol gerekli" listesine (reviewItems) düşer. Excel verisi asla ezilmez.
-async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B) {
+async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B, kupaOzeti = () => null) {
   if (!seasonDoc || !apiDoc) return false;
   if (!seasonDoc.details) seasonDoc.details = {};
   if (!Array.isArray(seasonDoc.goals)) seasonDoc.goals = [];
   const squad = Array.isArray(seasonDoc.players) ? seasonDoc.players : [];
   const reviewItems = [];
+  let kaynak = 'ESPN';
   const addUnmatched = (matchDate, field, rawName) => {
     const clean = String(rawName || '').trim();
     if (!clean) return;
     if (reviewItems.some(r => r.matchDate === matchDate && r.field === field && r.rawName === clean)) return;
-    reviewItems.push({ type: 'unmatched-player', matchDate, field, rawName: clean, source: 'ESPN', label: 'kontrol gerekli' });
+    reviewItems.push({ type: 'unmatched-player', matchDate, field, rawName: clean, source: kaynak, label: 'kontrol gerekli' });
   };
   const resolveBjkPlayer = (rawName, matchDate, field) => {
     const res = B.matchSquadPlayer(rawName, squad);
@@ -263,7 +264,8 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B) {
   // Daha önce ESPN'den eklenmiş gol kayıtlarındaki adları da kadro adlarıyla hizala
   const matchDateByNo = new Map((seasonDoc.matches || []).map(x => [x.No, x.date]));
   for (const g of seasonDoc.goals) {
-    if (!g.bjk || g.source !== 'ESPN') continue;
+    if (!g.bjk || (g.source !== 'ESPN' && g.source !== 'TFF')) continue;
+    kaynak = g.source;
     const mDate = matchDateByNo.get(g.match) || '';
     const canonScorer = resolveBjkPlayer(g.scorer, mDate, 'gol');
     if (canonScorer && canonScorer !== g.scorer) { g.scorer = canonScorer; changed = true; }
@@ -293,9 +295,11 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B) {
     if (!missingGoals && !missingDetail) continue;
 
     let sum = null;
+    const tff = /^t\d+$/.test(String(m.apiId)); // Türkiye Kupası: detay TFF kaydından gelir, ek istek yok
+    kaynak = tff ? 'TFF' : 'ESPN';
     try {
-      sum = await FREE.espnMatchSummary(m.apiId);
-      fetched++;
+      if (tff) sum = kupaOzeti(m.apiId);
+      else { sum = await FREE.espnMatchSummary(m.apiId); fetched++; }
     } catch (e) {
       log('ESPN maç özeti alınamadı:', m.apiId, e.message);
       continue;
@@ -320,7 +324,7 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B) {
           min: g.min ?? 0,
           scorer,
           note,
-          source: 'ESPN',
+          source: kaynak,
         });
         changed = true;
       }
@@ -332,6 +336,7 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B) {
       const players = (bjkLineup ? bjkLineup.players : []).filter(p => p.starter || p.subbedIn).map(p => {
         const canonName = resolveBjkPlayer(p.name, m.date, 'kadro');
         const s = {};
+        if (p.stats.minutes != null) s['Dakika'] = p.stats.minutes;
         if (p.stats.totalGoals != null) s['Gol'] = p.stats.totalGoals;
         if (p.stats.goalAssists != null) s['Asist'] = p.stats.goalAssists;
         if (p.stats.totalShots != null) s['Toplam Şut'] = p.stats.totalShots;
@@ -355,7 +360,8 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B) {
       const substitutions = (sum.substitutions || []).map(sb => isBJK(sb.team) ? {
         ...sb,
         inPlayer: resolveBjkPlayer(sb.inPlayer, m.date, 'degisiklik-giren'),
-        outPlayer: resolveBjkPlayer(sb.outPlayer, m.date, 'degisiklik-cikan'),
+        ...(sb.outPlayer ? { outPlayer: resolveBjkPlayer(sb.outPlayer, m.date, 'degisiklik-cikan') } : {}),
+        ...(sb.outSameMinute ? { outSameMinute: resolveBjkPlayer(sb.outSameMinute, m.date, 'degisiklik-cikan') } : {}),
       } : sb);
       const homeSt = (sum.stats || []).find(t => t.homeAway === 'home');
       const awaySt = (sum.stats || []).find(t => t.homeAway === 'away');
@@ -377,8 +383,8 @@ async function enrichFootballDetails(seasonDoc, apiDoc, rawMerged, FREE, B) {
       if (players.length || team.length) {
         seasonDoc.details[m.date] = {
           ...(prevDet || {}),
-          sheet: (prevDet && prevDet.sheet) || 'ESPN Özet',
-          source: 'ESPN',
+          sheet: (prevDet && prevDet.sheet) || `${kaynak} Özet`,
+          source: kaynak,
           venue: (prevDet && prevDet.venue) || sum.venue || m.venue || '',
           formation: (bjkLineup && bjkLineup.formation) || '',
           cards,
@@ -509,6 +515,7 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
   const { preservePlayerPhotos } = await import('./oyuncu-gorsel.mjs');
   const B = await import('./birlestir.mjs');
   const SS = await import('./sync-state.mjs');
+  const TFF = await import('./tff-kupa.mjs');
   const FREE = require('./free.js');
 
   const statePath = process.env.SYNC_STATE_FILE ? path.resolve(process.env.SYNC_STATE_FILE) : SS.DEFAULT_STATE_PATH;
@@ -694,6 +701,25 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
   }
   if (API_KEY) writeIfChanged('api-meta.json', meta);
 
+  // ---------- 2b. Türkiye Kupası (TFF): bütün takımlar ----------
+  let kupa = readJSON('kupa-futbol.json');
+  if (current.futbol && current.futbol.season) {
+    const beklenen = targetBySport.futbol.some(x => /^t\d+$/.test(x)) || TFF.kupaHedefleri(kupa, Date.now()).length > 0;
+    if (SYNC_MODE !== 'match-poll' || beklenen) {
+      if (!syncState.kupaDenendi) syncState.kupaDenendi = {};
+      let ilk = true;
+      const getText = async url => {
+        if (!ilk) await new Promise(r => setTimeout(r, 700)); // siteye yük bindirme
+        ilk = false;
+        const r = await FREE.fetchWithBackoff(url, { source: 'tff', maxRetries: 1, headers: { Accept: 'text/html' } });
+        return new TextDecoder('windows-1254').decode(await r.arrayBuffer());
+      };
+      const yeni = await TFF.kupaGuncelle({ prev: kupa, season: current.futbol.season, getText, kip: SYNC_MODE, denendi: syncState.kupaDenendi, log });
+      if (yeni) { kupa = yeni; writeIfChanged('kupa-futbol.json', kupa); }
+    }
+  }
+  checkpoint('kupa');
+
   // ---------- 3. Lig istatistik dosyaları (yalnız daily kipinde) ----------
   const LG = require('./leagues.js');
   const LSRC = SOURCES.leagues || {};
@@ -778,7 +804,7 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
       season: doc.season || '2026-27',
       excelMatches: doc.matches || [],
       excelFixtures: doc.fixtures || [],
-      apiFixtures: (apiDoc && apiDoc.teamFixtures) || [],
+      apiFixtures: [...((apiDoc && apiDoc.teamFixtures) || []), ...(sport === 'futbol' ? TFF.bjkFiksturu(kupa) : [])],
       bjkTeamId: apiDoc && apiDoc.team,
       apiSource: apiDoc && apiDoc.source,
       apiChecked: apiDoc && apiDoc.checked,
@@ -794,7 +820,7 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
     // A2 + ENGEL 3: Eksik detayları canlı API'den tamamla ve oyuncu adlarını kadroyla eşle
     let enriched = false;
     if (sport === 'futbol') {
-      enriched = await enrichFootballDetails(doc, apiDoc, mergeRes.rawMerged, FREE, B);
+      enriched = await enrichFootballDetails(doc, apiDoc, mergeRes.rawMerged, FREE, B, id => TFF.bjkOzeti(kupa, id));
     } else {
       enriched = await enrichBasketDetails(doc, mergeRes.rawMerged, FREE);
       // EuroLeague puan durumunu güncel api-basketbol.json splits.E ile hizala (ör. 6G-13M)
@@ -807,7 +833,7 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
       season: doc.season || '2026-27',
       excelMatches: doc.matches || [],
       excelFixtures: doc.fixtures || [],
-      apiFixtures: (apiDoc && apiDoc.teamFixtures) || [],
+      apiFixtures: [...((apiDoc && apiDoc.teamFixtures) || []), ...(sport === 'futbol' ? TFF.bjkFiksturu(kupa) : [])],
       bjkTeamId: apiDoc && apiDoc.team,
       apiSource: apiDoc && apiDoc.source,
       apiChecked: apiDoc && apiDoc.checked,
@@ -1043,6 +1069,7 @@ async function enrichBasketDetails(seasonDoc, rawMerged, FREE) {
   const reqReport = FREE.getRequestReport();
   log('Kaynak istek raporu:', JSON.stringify(reqReport));
   const st = a => a ? { checked: a.checked, error: a.error, source: a.source || 'API-Sports' } : null;
+  if (kupa) index.kupa = { source: 'TFF', checked: kupa.checked, error: kupa.error || null, matches: kupa.matches.length };
   index.api = {
     futbol: apiOut.futbol ? { ...st(apiOut.futbol), ...(apiStatuses.futbol || {}) } : null,
     basketbol: apiOut.basketbol ? { ...st(apiOut.basketbol), ...(apiStatuses.basketbol || {}) } : null,
