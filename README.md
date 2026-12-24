@@ -27,8 +27,25 @@ Beşiktaş'ın futbol ve basketbol sezon verilerini, ileri istatistiklerini ve c
 - `docs/pro-analiz.js`, `docs/pro-analiz.css` — Per-90/40, SVG radar, korelasyon ve maç öncesi brifing motoru
 - `docs/manifest.json`, `docs/sw.js`, `docs/img/` — PWA yapılandırması ve yerel görsel/arma/logo varlıkları
 - `docs/data/*.json` — günlük üretilen halka açık sezon, lig, API ve widget verileri
+- `docs/data/arsiv/` — tek seferlik statik geçmiş arşivi (EuroLeague E2000–E2026, ESPN futbol 4 lig + Beşiktaş maç özetleri); manifest: `docs/data/arsiv/index.json`. Günlük cron bu klasöre dokunmaz.
 - `scripts/update.js`, `scripts/excel.js`, `scripts/free.js`, `scripts/leagues.js`, `scripts/bsl-sync.mjs` — veri toplama ve dönüştürme betikleri
+- `scripts/arsiv-olustur.mjs` — arşiv üreticisi (yalnız elle, tek seferlik; ham önbellekten `docs/data/arsiv/` yazar)
 - `scripts/verify-data.mjs`, `scripts/verify-ui.mjs`, `scripts/pro-analiz.test.mjs` — otomatik veri, UI ve birim doğrulama araçları
+
+## Statik Arşiv (`docs/data/arsiv/`)
+
+Canlı günlük veriden ayrı, **tek seferlik** üretilmiş kompakt geçmiş arşividir (~16 MB, 220 dosya). Günlük cron (`scripts/update.js` / `daily-sync.yml`) bu klasörü okumaz ve yazmaz; canlı sezon verisi `docs/data/*.json` dosyalarında kalır.
+
+- **EuroLeague:** `euroleague/fixtures/E2000…E2026.json` (7.065 maç + çeyrek skorları), `euroleague/stats/E2000…E2026.json` (v3 PerGame oyuncu/takım, gelişmiş metrikler), `euroleague/boxscores/E2012.json` ve `E2026.json` (Beşiktaş'ın EuroLeague sezonları; E2026 devam eden sezonun anlık görüntüsü).
+- **Futbol (ESPN):** `futbol/fixtures/{lig}/{sezon}.json` + `futbol/standings/{lig}/{sezon}.json` — `tur.1` 2006–2026, `uefa.champions` 2001–2026, `uefa.europa` 2009–2026, `uefa.europa.conf` 2021–2026.
+- **Beşiktaş maç özetleri:** `futbol/bjk/2006…2026.json` (928 maç, kompakt-lite: skor, diziliş, önemli olaylar, goller/kartlar, varsa takım istatistikleri).
+- **Bilinen boşluklar:** `tur.cup` ESPN'de yoktur (Türkiye Kupası TFF'den ayrı gelir); eski `uefa.uefa` (UEFA Kupası) 4 lig kapsamı dışındadır; `tur.1` 2019–2023 (ve 2006–2015) maç özetlerinde kutu istatistiği yoktur; EuroLeague'de oyuncu `+/-` yalnız E2012+ doludur. Ayrıntılı liste `docs/data/arsiv/index.json` içindeki `gaps` alanındadır.
+
+Yeniden üretmek için (ham önbellek depo dışındadır, ~0,55 sn aralıklı kibarlıkla tek tek indirilmiş JSON'lar):
+
+```bash
+node scripts/arsiv-olustur.mjs --raw /yol/ham-onbellek
+```
 
 ## Otomasyon & GitHub Actions
 
