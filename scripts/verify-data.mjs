@@ -146,6 +146,18 @@ if (widget) {
   if (!isDateStr(widget.updated)) fail('widget.json: updated geçersiz');
 }
 
+// ---------- 4b. TAMGA oyuncu/takım widget dosyası ----------
+if (existsSync(path.join(DATA, 'widget-odak.json'))) {
+  const odak = loadJSON('widget-odak.json'); files['widget-odak.json'] = odak;
+  if (odak) {
+    for (const k of ['f', 'b']) if (!odak[k] || !Array.isArray(odak[k].maclar) || !odak[k].maclar.length || !Array.isArray(odak[k].oyuncular) || !odak[k].oyuncular.length) fail(`widget-odak.json: ${k} bloğu eksik`);
+    if (!isDateStr(odak.updated)) fail('widget-odak.json: updated geçersiz');
+    const boyut = JSON.stringify(odak).length;
+    if (boyut > 900000) fail(`widget-odak.json çok büyük (${boyut})`);
+    info.push(`widget-odak: ${Math.round(boyut / 1024)} KB`);
+  }
+}
+
 // ---------- 5. Index (senkronizasyon durumu) ----------
 const index = loadJSON('index.json'); files['index.json'] = index;
 if (index) {
