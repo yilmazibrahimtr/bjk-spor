@@ -226,6 +226,22 @@ if (basketbol && Array.isArray(basketbol.matches) && Array.isArray(basketbol.pla
   if (!orphanGames && !badPir) info.push(`basketbol matris: ${basketbol.players.length} oyuncu × ${mNos.size} maç tutarlı`);
 }
 
+// ---------- 9. A5 Bayatlık ve A1/ENGEL 3 kontrol gerekli denetimi (yayını engellemez; kırmızı uyarı check-stale-alert.mjs'de) ----------
+if (index && index.stale) {
+  const s4 = Array.isArray(index.stale.over4h) ? index.stale.over4h : [];
+  const s24 = Array.isArray(index.stale.over24h) ? index.stale.over24h : [];
+  if (s4.length) warn(`bayat maç (>4 saat skorsuz): ${s4.map(x => `${x.sport}:${x.rival}(${x.staleHours}sa${x.manual ? ', elle' : ''})`).join(', ')}`);
+  if (s24.length) warn(`24+ saat skorsuz otomatik maç (ayrı uyarı adımında raporlanır): ${s24.map(x => `${x.sport}:${x.rival}`).join(', ')}`);
+}
+for (const [label, doc] of [['futbol', futbol], ['basketbol', basketbol]]) {
+  if (!doc || !Array.isArray(doc.matches)) continue;
+  const conflicts = doc.matches.filter(m => m && m.needsReview);
+  if (conflicts.length) warn(`${label}: ${conflicts.length} maçta kaynak skor çelişkisi ("kontrol gerekli")`);
+  if (Array.isArray(doc.reviewItems) && doc.reviewItems.length) {
+    warn(`${label}: ${doc.reviewItems.length} eşleşmeyen oyuncu adı ("kontrol gerekli")`);
+  }
+}
+
 // ---------- Sonuç ----------
 if (info.length) console.log('bjk-spor veri özeti: ' + info.join(' · '));
 for (const w of warnings) console.log('UYARI: ' + w);
@@ -235,3 +251,4 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(`Doğrulama OK — ${Object.keys(files).length} JSON dosyası geçerli, 0 hata, ${warnings.length} uyarı.`);
+

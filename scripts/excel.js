@@ -158,8 +158,10 @@
       if (!g.bjk) continue;
       const comp = byNo[g.match];
       bump(findPlayer(out.players, g.scorer), comp, 'g');
-      const n = S(g.note).replace(/[()]/g, '').trim();
-      if (n && !/^(pen|penalt[iı]|k\.?k\.?|kendi kalesine)$/i.test(n)) bump(findPlayer(out.players, n), comp, 'a');
+      const rawNote = S(g.note);
+      const n = rawNote.replace(/^[\s(\[]+/, '').replace(/[\s)\]]+$/, '').replace(/\s+/g, ' ').trim();
+      const isNonPlayer = !n || /^(pen|pen\.|penalt[iı]|penalty|pk|k\.?\s*k\.?|kk|kendi\s+kalesine|og|own\s+goal)$/i.test(n);
+      if (!isNonPlayer) bump(findPlayer(out.players, n), comp, 'a');
     }
     for (const [p, c] of cnt) {
       let fixed = false;
